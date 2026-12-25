@@ -1,10 +1,10 @@
-# Deploys web/ to GitHub Pages. Needs Settings > Pages > Source set to "GitHub Actions".
+# Compiles the firmware into web/firmware/ and deploys web/ to GitHub Pages. Needs Settings > Pages > Source set to "GitHub Actions".
 name: Pages
 
 on:
   push:
     branches: [master]
-    paths: ['web/**', '.github/workflows/pages.yml']
+    paths: ['web/**', 'WordCore/**', 'test/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,20 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - run: node --test test/flash.test.mjs
+      - uses: arduino/setup-arduino-cli@v2
+      # Versions are pinned so that a site change never alters the firmware
+      - name: Compile firmware
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.8
+          arduino-cli lib install FastLED@3.10.10
+          lib="$(arduino-cli config get directories.user)/libraries/DS3231"
+          git clone https://github.com/jarzebski/Arduino-DS3231 "$lib"
+          git -C "$lib" checkout dea79e0bb8018742cbe1c7fa469ba39c7dcb8bbc
+          arduino-cli compile -b arduino:avr:nano:cpu=atmega328old --output-dir build WordCore
+          mkdir web/firmware
+          cp build/WordCore.ino.hex web/firmware/WordCore.hex
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
