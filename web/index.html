@@ -9,6 +9,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <link rel="modulepreload" href="js/wordcore.js">
+  <link rel="modulepreload" href="js/flash.js">
   <link rel="modulepreload" href="js/wordclock.js">
   <link rel="modulepreload" href="js/plate.js">
   <link rel="modulepreload" href="js/plate-data.js">
@@ -144,6 +145,7 @@
         </dl>
         <div class="actions">
           <button id="selftestBtn" class="btn needs-conn">Selbsttest</button>
+          <button id="flashBtn" class="btn">Firmware aktualisieren</button>
           <button id="factoryBtn" class="btn btn-danger needs-conn">Werkseinstellungen</button>
         </div>
         <div class="confirm" id="confirmReset" hidden>
@@ -153,6 +155,14 @@
             <button id="confirmNo" class="btn">Abbrechen</button>
           </div>
         </div>
+        <div class="confirm" id="confirmFlash" hidden>
+          <p>Neueste Firmware auf die Uhr übertragen? Das dauert etwa eine halbe Minute, die Einstellungen bleiben erhalten. Das USB-Kabel dabei nicht abziehen.</p>
+          <div class="actions">
+            <button id="flashYes" class="btn btn-primary">Aktualisieren</button>
+            <button id="flashNo" class="btn">Abbrechen</button>
+          </div>
+        </div>
+        <progress class="flash-progress" id="flashProgress" max="1" value="0" aria-label="Fortschritt der Firmware-Aktualisierung" hidden></progress>
         <div class="result" id="selftestResult" hidden></div>
         <details class="more console">
           <summary>Konsole</summary>

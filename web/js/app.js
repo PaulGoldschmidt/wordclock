@@ -1,4 +1,5 @@
 import { WordCore, berlinFields, berlinToMs, cetFields, commands, fieldsToMs, now, two } from './wordcore.js';
+import { flash, parseHex } from './flash.js';
 import { FACTORY, WordClockModel, fillFrame, isNight, logoFrame, phrase } from './wordclock.js';
 import { Plate, miniPlate, rgb } from './plate.js';
 
@@ -415,11 +416,12 @@ function renderConn() {
   const s = ui.state;
   const body = document.body.classList;
   body.toggle('is-connected', s === 'ready' || s === 'limited' || s === 'setup');
-  body.toggle('is-connecting', s === 'connecting');
+  body.toggle('is-connecting', s === 'connecting' || s === 'flashing');
   const nr = ui.core?.status?.number;
   $('connStatus').textContent = {
     closed: 'Nicht verbunden',
     connecting: 'Verbinde …',
+    flashing: 'Firmware wird übertragen …',
     setup: 'Neue Uhr',
     ready: nr !== undefined ? `Verbunden mit Uhr Nr. ${nr}` : 'Verbunden',
     limited: 'Verbunden (eingeschränkt)',
@@ -431,7 +433,9 @@ function renderConn() {
 function updateButtons() {
   document.querySelectorAll('.needs-conn').forEach((b) => { b.disabled = !usable() || busy(); });
   $('setupBtn').disabled = ui.state !== 'setup' || busy();
-  $('connectBtn').disabled = ui.state === 'connecting';
+  const locked = !('serial' in navigator) || ui.state === 'connecting' || ui.state === 'flashing';
+  $('connectBtn').disabled = locked;
+  for (const id of ['flashBtn', 'flashYes']) $(id).disabled = locked || busy();
 }
 
 function loadFromClock(s) {
@@ -511,7 +515,8 @@ async function disconnect() {
   setState('closed');
 }
 
-async function chooseAndConnect(all = false) {
+// Calls use(port) with the port the user picks
+async function choosePort(use, all = false) {
   if (!('serial' in navigator)) return;
   let port;
   try {
@@ -520,14 +525,44 @@ async function chooseAndConnect(all = false) {
   } catch (e) {
     if (e.name === 'NotFoundError') {
       if (!all) {
-        banner('Keine Uhr ausgewählt. Taucht sie nicht in der Liste auf?', 'info', [['Alle Geräte anzeigen', () => chooseAndConnect(true)]]);
+        banner('Keine Uhr ausgewählt. Taucht sie nicht in der Liste auf?', 'info', [['Alle Geräte anzeigen', () => choosePort(use, true)]]);
       }
       return;
     }
     banner(e.message, 'error');
     return;
   }
-  connect(port);
+  use(port);
+}
+
+async function updateFirmware(port) {
+  let started = false;
+  const bar = $('flashProgress');
+  try {
+    setState('flashing');
+    const res = await fetch('firmware/WordCore.hex', { cache: 'no-cache' });
+    if (!res.ok) throw new Error('Die Firmware-Datei konnte nicht geladen werden.');
+    const image = parseHex(await res.text());
+    const core = ui.core;
+    ui.core = null;
+    await core?.close(false);
+    banner('Die Firmware wird übertragen. Bitte das USB-Kabel nicht abziehen.');
+    await flash(port, image, (p) => {
+      started = true;
+      bar.hidden = false;
+      bar.value = p;
+    });
+  } catch (e) {
+    setState(ui.core?.state ?? 'closed'); // still connected if only the download failed
+    banner(started
+      ? `${e.message} Die Aktualisierung ist unvollständig und die Uhr läuft erst wieder, wenn sie gelungen ist. Bitte noch einmal auf „Firmware aktualisieren“ klicken.`
+      : e.message, 'error');
+    return;
+  } finally {
+    bar.hidden = true;
+  }
+  await connect(port);
+  if (ui.core) banner(`Die Firmware wurde aktualisiert${ui.core.firmware ? ` (Version ${ui.core.firmware})` : ''}.`);
 }
 
 async function run(fn) {
@@ -540,7 +575,7 @@ async function run(fn) {
 }
 
 function bindActions() {
-  $('connectBtn').addEventListener('click', () => (ui.core ? disconnect() : chooseAndConnect()));
+  $('connectBtn').addEventListener('click', () => (ui.core ? disconnect() : choosePort(connect)));
   $('setupBtn').addEventListener('click', () => run(async () => {
     ui.overlay = { kind: 'init', start: now() };
     try {
@@ -593,6 +628,13 @@ function bindActions() {
     $('confirmReset').hidden = true;
     await ui.core.factoryReset();
   }));
+  $('flashBtn').addEventListener('click', () => { $('confirmFlash').hidden = false; });
+  $('flashNo').addEventListener('click', () => { $('confirmFlash').hidden = true; });
+  $('flashYes').addEventListener('click', () => {
+    $('confirmFlash').hidden = true;
+    if (ui.core) updateFirmware(ui.core.port);
+    else choosePort(updateFirmware);
+  });
   $('rawForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = $('raw').value.trim();
@@ -600,6 +642,7 @@ function bindActions() {
     $('raw').value = '';
     run(() => ui.core.command(v, { label: 'Befehl' }));
   });
+  window.addEventListener('beforeunload', (e) => { if (ui.state === 'flashing') e.preventDefault(); });
   window.addEventListener('pagehide', () => { ui.core?.close(); });
 }
 
@@ -637,7 +680,6 @@ setState('closed');
   $('manualTime').value = `${f.y}-${two(f.mo)}-${two(f.d)}T${hm(f.h, f.mi)}`;
 }
 if (!('serial' in navigator)) {
-  $('connectBtn').disabled = true;
   banner(window.isSecureContext
     ? 'Dieser Browser kann nicht per USB mit der Uhr sprechen. Nimm Chrome, Edge oder Firefox (ab Version 151) am Computer. Die Vorschau funktioniert trotzdem.'
     : 'Web Serial braucht eine sichere Verbindung (https). Die Vorschau funktioniert trotzdem.');

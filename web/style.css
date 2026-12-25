@@ -536,6 +536,8 @@ input[type="datetime-local"], select, .console input {
 .confirm p { margin: 0; font-size: 14px; }
 .confirm .actions { margin-top: 12px; }
 
+.flash-progress { display: block; width: 100%; margin-top: 16px; accent-color: var(--led); }
+
 .result { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .result .tag { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); }
 .result .tag.ok { border-color: color-mix(in srgb, var(--ok) 50%, transparent); color: var(--ok); }
