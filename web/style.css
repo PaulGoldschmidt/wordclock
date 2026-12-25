@@ -215,7 +215,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .p-letter { transition: fill 0.45s ease; }
 .p-glowl path, .p-glowl circle, .p-halo circle { transition: fill 0.45s ease, opacity 0.45s ease; }
-.p-letter.p-hint { fill: #8a8183; }
+.p-letter.p-hint { fill: color-mix(in srgb, var(--led) 45%, #3a3435); } /* clock colour, dimmer than a lit word */
 .plate.is-instant * { transition: none; } /* status displays switch instantly, like on the clock */
 
 .caption {
