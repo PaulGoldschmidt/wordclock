@@ -105,6 +105,9 @@ void loadSettings() {
   if (LDRDivider == 0) {
     LDRDivider = 3; // 0 (e.g. stored by an old "?0" command) would divide by zero in LDR()
   }
+  showTemperature = EEPROM.read(EE_TEMP_SHOW) == 1;
+  byte offset = EEPROM.read(EE_TEMP_OFFSET);
+  temperatureOffset = offset <= 18 ? offset - 9 : 0;
 }
 
 void writeDefaultSettings() { // Factory defaults, shared by the first setup and reset ('*')
@@ -120,6 +123,8 @@ void writeDefaultSettings() { // Factory defaults, shared by the first setup and
   EEPROM.update(EE_NIGHT_BEGIN, 23);
   EEPROM.update(EE_NIGHT_END, 6);
   EEPROM.update(EE_LDR_DIVIDER, 3);
+  EEPROM.update(EE_TEMP_SHOW, 0);
+  EEPROM.update(EE_TEMP_OFFSET, 9);
 }
 
 void EEPROM_Read() {

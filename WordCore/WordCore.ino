@@ -8,7 +8,7 @@
 #include <EEPROM.h>
 #include <Wire.h>
 
-#define VERSION "6.2" // 6.1 plus bug fixes; the website uses VERSION= in the status to tell them apart
+#define VERSION "6.3" // 6.3 adds the temperature display; the website uses VERSION= in the status to tell them apart
 #define MAX_POWER_MA 2000 // LED current limit in mA at 5 V; match it to the power supply
 #define USB_POWER_MA 400  // Limit when a PC is connected at boot (the clock may be powered from USB)
 
@@ -35,7 +35,9 @@ enum {
   EE_NIGHT_BEGIN = 21,    // Night start hour
   EE_NIGHT_END = 22,      // Night end hour
   EE_INIT_DONE = 23,      // 1 = EEPROM initialised (first setup done)
-  EE_LDR_DIVIDER = 24     // Divider for the LDR reading
+  EE_LDR_DIVIDER = 24,    // Divider for the LDR reading
+  EE_TEMP_SHOW = 25,      // Temperature display: 1 = on, anything else = off (255 on clocks set up before 6.3)
+  EE_TEMP_OFFSET = 26     // Temperature correction in degrees + 9 (0-18), anything else = no correction
 };
 
 DS3231 clock;
@@ -47,7 +49,8 @@ bool SerialDebug_enable = true;
 byte red, green, blue, sekunde, minute, stunde, datum, monat, lastminute, brightness, brightness_maxNT, brightness_maxDT, brightness_minNT, brightness_minDT, NTbeginH, NTendH, enableTimechange, enableColorCycle, LDRDivider, InitalsetupDone;
 int jahr, startups, runtime, R, G, B; 
 uint32_t lastTime; // Same type as millis(), so millis() - lastTime is overflow-safe
-bool update_leds = false, lupdate_leds = false, rtcError = false;
+bool update_leds = false, lupdate_leds = false, rtcError = false, showTemperature = false;
+int temperatureOffset = 0;
 String mode_read = "";
 const int NUM_LEDS = 125; // 11x11 matrix (0-120) + 4 corner LEDs (121-124)
 
@@ -80,7 +83,7 @@ void loop() {
   }
   if (SerialDebug_enable == true) {SerialDebug();}
   LDR();
-  LED_Routine();
+  if (!Temperature_Routine()) {LED_Routine();}
   Statistics();
   delay(1500);
 }

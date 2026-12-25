@@ -39,6 +39,10 @@ void SerialCommunication() {
     analyzeAndSetTimechange();
   }
 
+  else if (mode_read.charAt(0) == '~') {
+    analyzeAndSetTemperature();
+  }
+
   else if (mode_read.charAt(0) == '&') {
     Serial.print(F("@")); // Leading '@' lets the PC recognise the status reply
     sendConfigOfClockToPC();
@@ -203,6 +207,19 @@ void analyzeAndSetTimechange() {
   EEPROM.update(EE_TIMECHANGE, enableTimechange);
 }
 
+void analyzeAndSetTemperature() { // Parses "~EOO": display on/off, correction + 9
+  int show = parseNumber(1, 1, 0, 1);
+  int offset = parseNumber(2, 2, 0, 18);
+  if (show < 0 || offset < 0) {
+    invalidCommand();
+    return;
+  }
+  showTemperature = show;
+  temperatureOffset = offset - 9;
+  EEPROM.update(EE_TEMP_SHOW, show);
+  EEPROM.update(EE_TEMP_OFFSET, offset);
+}
+
 void sendConfigOfClockToPC() {
   Serial.println(F("STATUS BEGIN"));
   // Brightness from EEPROM: with a PC connected, the RAM values are capped at 39/40 (see startup())
@@ -220,11 +237,15 @@ void sendConfigOfClockToPC() {
   Serial.println(enableTimechange);
   Serial.println(startups);
   Serial.println(runtime);
-  // 6.2 adds "NAME=value" lines; the first 13 lines stay as in 6.1 for compatibility
+  // 6.2 and later add "NAME=value" lines; the first 13 lines stay as in 6.1 for compatibility
   Serial.print(F("LDR="));
   Serial.println(LDRDivider);
   Serial.print(F("NR="));
   Serial.println(EEPROM.read(EE_CLOCK_NUMBER));
+  Serial.print(F("TEMP="));
+  Serial.println(showTemperature);
+  Serial.print(F("TEMPOFFSET="));
+  Serial.println(temperatureOffset);
   Serial.print(F("VERSION="));
   Serial.println(F(VERSION));
   Serial.println(F("STATUS END"));
@@ -302,6 +323,8 @@ void SerialDebug() {
   Serial.print(F(", wobei der LDR den Wert "));
   Serial.print(sensorValue);
   Serial.println(F(" hat."));
+  Serial.print(F("Temperatur ohne Korrektur: "));
+  Serial.println(readTemperature());
   Serial.print(F("Update der LEDs: "));
   Serial.println(lupdate_leds);
   lupdate_leds = false;
