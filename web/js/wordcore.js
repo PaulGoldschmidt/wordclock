@@ -36,7 +36,32 @@ const MARKERS = [
 const BOOT_KEYS = { Nummer: 'number', 'Tag max. Helligkeit': 'dayMax', 'Tag min. Helligkeit': 'dayMin', 'LDR-Teiler': 'ldr' };
 
 export const now = () => performance.now();
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function openPort(port, baudRate) {
+  try {
+    await port.open({ baudRate, bufferSize: 4096 });
+  } catch (e) {
+    if (e.name !== 'InvalidStateError' && e.name !== 'NetworkError') throw e;
+    throw new Error('Der Anschluss ist belegt. Ist noch der serielle Monitor der Arduino-IDE oder ein anderes Programm offen?');
+  }
+}
+
+export async function writePort(port, bytes) {
+  const writer = port.writable.getWriter();
+  try {
+    await writer.write(bytes);
+  } finally {
+    writer.releaseLock();
+  }
+}
+
+// Reset via DTR like the Arduino IDE: the off -> on edge triggers the reset through the capacitor.
+export async function resetBoard(port) {
+  await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+  await sleep(120);
+  await port.setSignals({ dataTerminalReady: true, requestToSend: true });
+}
 
 const pad = (cmd) => cmd.padEnd(CMD_LEN, '_');
 export const two = (n) => String(n).padStart(2, '0');
@@ -163,7 +188,7 @@ export class WordCore extends EventTarget {
   async open() {
     this._setState('connecting');
     this._closing = false;
-    await this.port.open({ baudRate: BAUD, bufferSize: 4096 });
+    await openPort(this.port, BAUD);
     this._readLoop();
     try {
       await this._handshake();
@@ -178,7 +203,7 @@ export class WordCore extends EventTarget {
     if (this.state === 'closed' && !this.port.readable) return;
     this._closing = true;
     if (restart && this.port.writable) {
-      try { await this._resetBoard(); } catch { /* port may already be gone */ }
+      try { await resetBoard(this.port); } catch { /* port may already be gone */ }
     }
     try { await this._reader?.cancel(); } catch { /* ignore */ }
     await this._readDone;
@@ -188,12 +213,7 @@ export class WordCore extends EventTarget {
   }
 
   async _write(text, log = text !== HELLO) {
-    const writer = this.port.writable.getWriter();
-    try {
-      await writer.write(encoder.encode(text));
-    } finally {
-      writer.releaseLock();
-    }
+    await writePort(this.port, encoder.encode(text));
     if (log) this._log(text, 'out');
   }
 
@@ -231,13 +251,6 @@ export class WordCore extends EventTarget {
     })();
   }
 
-  // Reset via DTR like the Arduino IDE: the off -> on edge triggers the reset through the capacitor.
-  async _resetBoard() {
-    await this.port.setSignals({ dataTerminalReady: false, requestToSend: false });
-    await sleep(120);
-    await this.port.setSignals({ dataTerminalReady: true, requestToSend: true });
-  }
-
   async _handshake(retried = false) {
     this._setState('connecting');
     this.boot = {};
@@ -246,7 +259,7 @@ export class WordCore extends EventTarget {
     this._lastLoopLine = 0;
     this.rtcError = false;
     const t0 = now();
-    await this._resetBoard();
+    await resetBoard(this.port);
 
     // Send HELLO repeatedly until the startup banner: bytes arriving while the bootloader runs are lost.
     let banner = null;

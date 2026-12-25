@@ -462,7 +462,8 @@ async function connect(port) {
   const core = new WordCore(port);
   ui.core = core;
   core.addEventListener('state', (e) => {
-    if (e.detail === 'closed' && ui.core === core) ui.core = null;
+    if (ui.core !== core) return; // detached: no longer drives the page
+    if (e.detail === 'closed') ui.core = null;
     setState(e.detail);
   });
   core.addEventListener('status', (e) => loadFromClock(e.detail));
@@ -498,11 +499,7 @@ async function connect(port) {
   } catch (e) {
     ui.core = null;
     setState('closed');
-    let msg = e.message;
-    if (e.name === 'InvalidStateError' || e.name === 'NetworkError') {
-      msg = 'Der Anschluss ist belegt. Ist noch der serielle Monitor der Arduino-IDE oder ein anderes Programm offen?';
-    }
-    banner(msg, 'error');
+    banner(e.message, 'error');
   }
 }
 
