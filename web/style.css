@@ -63,16 +63,15 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 .brand-word {
-  font-weight: 300;
-  font-size: 19px;
-  letter-spacing: 0.62em;
-  color: #5a5254;
+  font-weight: 500;
+  font-size: 20px;
+  letter-spacing: 0.32em;
   transition: color 0.8s, text-shadow 0.8s;
 }
 
 .is-connected .brand-word {
-  color: color-mix(in srgb, var(--led) 70%, white);
-  text-shadow: 0 0 12px var(--led), 0 0 2px var(--led);
+  color: color-mix(in srgb, var(--led) 40%, white);
+  text-shadow: 0 0 12px var(--led);
 }
 
 .conn { display: flex; align-items: center; gap: 12px; }
@@ -582,7 +581,7 @@ input[type="datetime-local"], select, .console input {
 }
 
 @media (max-width: 560px) {
-  .brand-word { letter-spacing: 0.4em; font-size: 16px; }
+  .brand-word { font-size: 16px; }
   .conn-status { display: none; }
   .card { padding: 18px 16px; }
   .modes { grid-template-columns: repeat(2, 1fr); }
