@@ -1,5 +1,5 @@
 // Web Serial connection to the clock: handshake, commands and parsing of the firmware's output.
-// Works with the original firmware (6.1) and with 6.2. No DOM access, so the module also runs
+// Works with the original firmware (6.1) and later ones. No DOM access, so the module also runs
 // outside the browser (tests).
 //
 // Firmware protocol (WordCore/communication_selfcheck.ino):
@@ -113,6 +113,7 @@ export const commands = {
   brightness: (s) => `!${three(s.dayMin)}${three(s.dayMax)}${three(s.nightMin)}${three(s.nightMax)}${two(s.nightBegin)}${two(s.nightEnd)}`,
   timechange: (on) => `+${on ? 1 : 0}`,
   ldr: (n) => `?${n}`,
+  temperature: (s) => `~${s.tempShow ? 1 : 0}${two(s.tempOffset + 9)}`,
   status: () => '&',
   selftest: () => '=',
   factoryReset: () => '*',
@@ -340,6 +341,8 @@ export class WordCore extends EventTarget {
     } else if ((m = line.match(/^Die aktuelle Helligkeit der Uhr betraegt (\d+), wobei der LDR den Wert (\d+) hat/))) {
       this.telemetry.brightness = Number(m[1]);
       this.telemetry.ldr = Number(m[2]);
+    } else if ((m = line.match(/^Temperatur ohne Korrektur: (-?\d+)/))) {
+      this.telemetry.temperature = Number(m[1]);
     } else if ((m = line.match(/^(Nummer|Tag max\. Helligkeit|Tag min\. Helligkeit|LDR-Teiler): (\d+)/))) {
       this.boot[BOOT_KEYS[m[1]]] = Number(m[2]);
     }
@@ -371,6 +374,9 @@ export class WordCore extends EventTarget {
       dayMax, dayMin, nightMax, nightMin, nightBegin, nightEnd, color: this.legacy && mode !== 0 ? null : [r, g, b], mode, timechange,
       startups, runtime,
       ldr: extra.LDR !== undefined ? Number(extra.LDR) : this.boot.ldr,
+      // undefined before 6.3, which introduced the temperature display
+      tempShow: extra.TEMP && Number(extra.TEMP),
+      tempOffset: extra.TEMPOFFSET && Number(extra.TEMPOFFSET),
       number: extra.NR !== undefined ? Number(extra.NR) : this.boot.number,
     };
     // In PC mode 6.1 reports the temporarily limited brightness (39/40) instead of the stored values.
@@ -470,6 +476,10 @@ export class WordCore extends EventTarget {
   async setLdr(n) {
     if (!(n >= 1 && n <= 9)) throw new Error('Der Teiler muss zwischen 1 und 9 liegen');
     await this.command(commands.ldr(n), { label: 'Lichtsensor' });
+  }
+
+  async setTemperature(s) {
+    await this.command(commands.temperature(s), { label: 'Temperatur' });
   }
 
   async factoryReset() {

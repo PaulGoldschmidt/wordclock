@@ -33,7 +33,25 @@ const HOUR_WORDS = [
 export const FACTORY = {
   color: [0, 204, 255], mode: 0, dayMax: 255, dayMin: 35, nightMax: 60, nightMin: 7,
   nightBegin: 23, nightEnd: 6, timechange: 1, ldr: 3,
+  tempShow: 0, tempOffset: 0,
 };
+
+// Digits as 5x7 pixels (Temperature.ino); the lowest bit is the rightmost column
+export const DIGITS = [
+  [14, 17, 17, 17, 17, 17, 14],
+  [4, 12, 4, 4, 4, 4, 14],
+  [14, 17, 1, 2, 4, 8, 31],
+  [14, 17, 1, 6, 1, 17, 14],
+  [2, 6, 10, 18, 31, 2, 2],
+  [31, 16, 30, 1, 1, 17, 14],
+  [14, 16, 16, 30, 17, 17, 14],
+  [31, 1, 2, 4, 8, 8, 8],
+  [14, 17, 17, 14, 17, 17, 14],
+  [14, 17, 17, 15, 1, 1, 14],
+];
+
+// When the clock shows the temperature (Temperature_Routine)
+export const temperatureDue = (minute, second) => minute % 10 === 0 && second >= 30 && second < 40;
 
 // Night window (LDR_EEPROM.ino). The original firmware 6.1 (legacy) only handles a window across
 // midnight correctly; 6.2 also handles one within a single day.
@@ -79,6 +97,29 @@ export class WordClockModel {
     }
     if (cMinute === 0) this._word(118, 120); // UHR
     if (modMinute >= 1) this._rand(modMinute);
+    return leds;
+  }
+
+  // drawTemperature(): value in whole degrees; null if the clock would keep showing the time
+  renderTemperature(value) {
+    if (value < -9 || value > 99) return null;
+    const leds = new Array(NUM_LEDS).fill(null);
+    this._leds = leds;
+    const rows = new Array(11).fill(0);
+    rows[0] = 3;
+    rows[1] = 3;
+    for (let k = 0; k < 7; k++) {
+      rows[k + 3] = DIGITS[Math.abs(value) % 10][k] | (value >= 10 ? DIGITS[Math.floor(value / 10)][k] << 6 : 0);
+    }
+    if (value < 0) rows[6] |= 14 << 6;
+    if (this.mode === 2) { this.R = 255; this.G = 0; this.B = 0; }
+    for (let row = 0; row < 11; row++) {
+      for (let col = 0; col < 11; col++) {
+        if (!(rows[row] & (1 << (10 - col)))) continue;
+        this._colorLED(cellLed(row, col));
+        this._set(cellLed(row, col));
+      }
+    }
     return leds;
   }
 

@@ -24,7 +24,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: node --test test/flash.test.mjs
+      - run: node --test test/*.test.mjs
       - uses: arduino/setup-arduino-cli@v2
       # Versions are pinned so that a site change never alters the firmware
       - name: Compile firmware
