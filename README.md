@@ -10,6 +10,6 @@ The code (especially what I've added as the first commit which was the final ver
 
 ## Settings in the browser
 
-[`web/`](web/) is a small website to set up a clock over USB, straight from the browser: time, colour, brightness, night window, light sensor, self-test, factory reset and firmware updates. It replaces the old Java tool (now in `archive/`) and needs no installation, just Chrome, Edge or Firefox 151+ on a computer (Web Serial). It works with the original firmware 6.1 and with 6.2.
+[`web/`](web/) is a small website to set up a clock over USB, straight from the browser: time, colour, brightness, night window, light sensor, temperature display, self-test, factory reset and firmware updates. It replaces the old Java tool (now in `archive/`) and needs no installation, just Chrome, Edge or Firefox 151+ on a computer (Web Serial). It works with the original firmware 6.1 and with later versions; the temperature display needs 6.3.
 
 "Firmware aktualisieren" installs the firmware from [`WordCore/`](WordCore/) without the Arduino IDE and keeps the clock's settings. It needs an Arduino Nano (ATmega328P) with the old bootloader. The GitHub workflow compiles the firmware whenever the site is deployed, so every clock gets the same pin, colour order and current limit (`MAX_POWER_MA`).

@@ -1,6 +1,6 @@
 import { WordCore, berlinFields, berlinToMs, cetFields, commands, fieldsToMs, now, two } from './wordcore.js';
 import { flash, parseHex } from './flash.js';
-import { FACTORY, WordClockModel, fillFrame, isNight, logoFrame, phrase } from './wordclock.js';
+import { FACTORY, WordClockModel, fillFrame, isNight, logoFrame, phrase, temperatureDue } from './wordclock.js';
 import { Plate, miniPlate, rgb } from './plate.js';
 
 const $ = (id) => document.getElementById(id);
@@ -32,8 +32,9 @@ const MODE_NOTES = [
 
 // Setting keys as used in ui.draft and ui.known
 const BRIGHT_KEYS = ['dayMin', 'dayMax', 'nightMin', 'nightMax', 'nightBegin', 'nightEnd'];
-const SLIDERS = ['dayMin', 'dayMax', 'nightMin', 'nightMax', 'ldr'];
-const SETTINGS = [...BRIGHT_KEYS, 'ldr', 'timechange', 'mode'];
+const SLIDERS = ['dayMin', 'dayMax', 'nightMin', 'nightMax', 'ldr', 'tempOffset'];
+const TEMP_KEYS = ['tempShow', 'tempOffset'];
+const SETTINGS = [...BRIGHT_KEYS, ...TEMP_KEYS, 'ldr', 'timechange', 'mode'];
 
 const clone = (s) => ({ ...s, color: [...s.color] });
 const hm = (h, mi) => `${two(h)}:${two(mi)}`;
@@ -46,11 +47,13 @@ const ui = {
   known: null, // settings stored on the clock; a null value could not be read
   scrubMin: null, // preview time in minutes since midnight, null = live
   room: 'hell',
+  tempPreview: false, // the temperature settings are hovered or focused
   overlay: null, // status display the clock is showing: { kind, start }
   timeMsg: null, // { text, cls, until }
 };
 
 const usable = () => Boolean(ui.core) && (ui.state === 'ready' || ui.state === 'limited');
+const hasTemp = () => ui.core?.status?.tempShow !== undefined; // firmware 6.3 or later
 const busy = () => Boolean(ui.core?.busy);
 const nightAt = (h) => isNight(h, ui.draft.nightBegin, ui.draft.nightEnd, ui.core?.legacy);
 // Time the clock should show: German local time with DST switching on, otherwise CET all year
@@ -119,10 +122,19 @@ function overlayFrame(t) {
   return null;
 }
 
+// The temperature display, while its settings are being edited or the connected clock is showing it
+function temperatureFrame(tm) {
+  const onClock = tm.source === 'clock' && ui.known?.tempShow && temperatureDue(tm.mi, tm.s);
+  if (!ui.tempPreview && !onClock) return null;
+  const value = (ui.core?.telemetry.temperature ?? 21) + ui.draft.tempOffset;
+  const leds = model.renderTemperature(value);
+  return leds && { leds, level: visual(previewBrightness(tm.h).b), smooth: true, caption: `<b>${value} °C</b> ${onClock ? 'auf deiner Uhr' : 'in der Vorschau'}` };
+}
+
 function render() {
   const t = now();
   const tm = displayTime();
-  const o = overlayFrame(t);
+  const o = overlayFrame(t) ?? temperatureFrame(tm);
   let leds;
   let level;
   if (o) {
@@ -154,6 +166,14 @@ function render() {
   renderTimes();
   renderHours(tm);
   renderLdr();
+  renderTemp();
+}
+
+function renderTemp() {
+  const raw = ui.state === 'ready' ? ui.core?.telemetry.temperature : undefined;
+  $('tempLive').hidden = raw === undefined;
+  const text = `Sensor jetzt: ${raw} °C, Anzeige: ${raw + ui.draft.tempOffset} °C`;
+  if (raw !== undefined && $('tempLive').textContent !== text) $('tempLive').textContent = text;
 }
 
 function renderLdr() {
@@ -263,6 +283,7 @@ function syncControls() {
   $('nightBegin').value = d.nightBegin;
   $('nightEnd').value = d.nightEnd;
   $('dst').checked = Boolean(d.timechange);
+  $('tempShow').checked = Boolean(d.tempShow);
   $('colorPick').value = `#${d.color.map((v) => two(v.toString(16))).join('')}`;
   $('rgbLabel').textContent = d.color.join(' / ');
   $('colors').hidden = d.mode !== 0;
@@ -280,6 +301,7 @@ function updateDirty() {
     applyColor: differs(['mode']) || (d.mode === 0 && d.color.join() !== k.color.join()),
     applyBright: differs(BRIGHT_KEYS),
     applyLdr: differs(['ldr']),
+    applyTemp: hasTemp() && differs(TEMP_KEYS),
   };
   for (const [id, v] of Object.entries(dirty)) $(id).classList.toggle('is-dirty', usable() && v);
 }
@@ -348,6 +370,10 @@ function buildControls() {
   }
   for (const id of ['nightBegin', 'nightEnd']) {
     $(id).addEventListener('change', (e) => { ui.draft[id] = Number(e.target.value); syncControls(); });
+  }
+  $('tempShow').addEventListener('change', (e) => { ui.draft.tempShow = Number(e.target.checked); syncControls(); });
+  for (const [type, on] of [['pointerenter', true], ['pointerleave', false], ['focusin', true], ['focusout', false]]) {
+    $('cardTemp').addEventListener(type, () => { ui.tempPreview = on; render(); });
   }
   $('scrub').addEventListener('input', (e) => previewAt(Number(e.target.value)));
   $('liveBtn').addEventListener('click', () => previewAt(null));
@@ -432,6 +458,8 @@ function renderConn() {
 
 function updateButtons() {
   document.querySelectorAll('.needs-conn').forEach((b) => { b.disabled = !usable() || busy(); });
+  $('applyTemp').disabled ||= !hasTemp();
+  $('tempOld').hidden = !usable() || !ui.core.status || hasTemp();
   $('setupBtn').disabled = ui.state !== 'setup' || busy();
   const locked = !('serial' in navigator) || ui.state === 'connecting' || ui.state === 'flashing';
   $('connectBtn').disabled = locked;
@@ -612,6 +640,10 @@ function bindActions() {
   $('applyLdr').addEventListener('click', () => run(async () => {
     await ui.core.setLdr(ui.draft.ldr);
     markSent(['ldr']);
+  }));
+  $('applyTemp').addEventListener('click', () => run(async () => {
+    await ui.core.setTemperature(ui.draft);
+    markSent(TEMP_KEYS);
   }));
   $('selftestBtn').addEventListener('click', () => run(async () => {
     const box = $('selftestResult');

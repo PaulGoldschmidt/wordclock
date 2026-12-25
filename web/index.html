@@ -135,8 +135,18 @@
         <div class="actions"><button id="applyLdr" class="btn btn-primary needs-conn">Übernehmen</button></div>
       </article>
 
+      <article class="card" id="cardTemp">
+        <h2><span class="num">05</span>Temperatur</h2>
+        <label class="switch"><input type="checkbox" id="tempShow"><span class="track" aria-hidden="true"></span><span>Alle zehn Minuten für zehn Sekunden anzeigen</span></label>
+        <label class="range range-wide"><span>Korrektur</span><input type="range" id="tempOffset" min="-9" max="9" step="1"><output for="tempOffset"></output></label>
+        <p class="note">Der Sensor sitzt im Gehäuse und misst meist etwas zu warm. Vergleiche ihn mit einem Thermometer und stell hier den Unterschied in Grad ein.</p>
+        <p class="live" id="tempLive" hidden></p>
+        <p class="note warn" id="tempOld" hidden>Dafür braucht die Uhr Firmware 6.3. Du kannst sie unten aktualisieren.</p>
+        <div class="actions"><button id="applyTemp" class="btn btn-primary needs-conn">Übernehmen</button></div>
+      </article>
+
       <article class="card" id="cardInfo">
-        <h2><span class="num">05</span>Uhr</h2>
+        <h2><span class="num">06</span>Uhr</h2>
         <dl class="info">
           <div><dt>Nummer</dt><dd id="infoNr">–</dd></div>
           <div><dt>Firmware</dt><dd id="infoFw">–</dd></div>
@@ -149,7 +159,7 @@
           <button id="factoryBtn" class="btn btn-danger needs-conn">Werkseinstellungen</button>
         </div>
         <div class="confirm" id="confirmReset" hidden>
-          <p>Farbe, Helligkeit, Sommerzeit und Lichtsensor auf Werkseinstellungen zurücksetzen?</p>
+          <p>Farbe, Helligkeit, Sommerzeit, Lichtsensor und Temperaturanzeige auf Werkseinstellungen zurücksetzen?</p>
           <div class="actions">
             <button id="confirmYes" class="btn btn-danger">Zurücksetzen</button>
             <button id="confirmNo" class="btn">Abbrechen</button>
