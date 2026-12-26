@@ -114,6 +114,9 @@ export const commands = {
   timechange: (on) => `+${on ? 1 : 0}`,
   ldr: (n) => `?${n}`,
   temperature: (s) => `~${s.tempShow ? 1 : 0}${two(s.tempOffset + 9)}`,
+  birthday: (s) => `>${two(s.birthDay)}${two(s.birthMonth)}`, // 0000 = none
+  smooth: (on) => `<${on ? 1 : 0}`,
+  fireworks: () => '$',
   status: () => '&',
   selftest: () => '=',
   factoryReset: () => '*',
@@ -377,6 +380,10 @@ export class WordCore extends EventTarget {
       // undefined before 6.3, which introduced the temperature display
       tempShow: extra.TEMP && Number(extra.TEMP),
       tempOffset: extra.TEMPOFFSET && Number(extra.TEMPOFFSET),
+      // undefined before 6.4, which introduced the fireworks and the smooth minute change
+      smooth: extra.SMOOTH && Number(extra.SMOOTH),
+      birthDay: extra.BIRTHDAY && Math.floor(extra.BIRTHDAY / 100),
+      birthMonth: extra.BIRTHDAY && extra.BIRTHDAY % 100,
       number: extra.NR !== undefined ? Number(extra.NR) : this.boot.number,
     };
     // In PC mode 6.1 reports the temporarily limited brightness (39/40) instead of the stored values.
@@ -480,6 +487,18 @@ export class WordCore extends EventTarget {
 
   async setTemperature(s) {
     await this.command(commands.temperature(s), { label: 'Temperatur' });
+  }
+
+  async setBirthday(s) {
+    await this.command(commands.birthday(s), { label: 'Geburtstag' });
+  }
+
+  async setSmooth(on) {
+    await this.command(commands.smooth(on), { label: 'Minutenwechsel' });
+  }
+
+  async testFireworks() {
+    await this.command(commands.fireworks(), { label: 'Feuerwerk', timeout: 40000, expect: (l) => l === 'Feuerwerk beendet' || undefined });
   }
 
   async factoryReset() {

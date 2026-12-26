@@ -33,7 +33,7 @@ const HOUR_WORDS = [
 export const FACTORY = {
   color: [0, 204, 255], mode: 0, dayMax: 255, dayMin: 35, nightMax: 60, nightMin: 7,
   nightBegin: 23, nightEnd: 6, timechange: 1, ldr: 3,
-  tempShow: 0, tempOffset: 0,
+  tempShow: 0, tempOffset: 0, birthDay: 0, birthMonth: 0, smooth: 0,
 };
 
 // Digits as 5x7 pixels (Temperature.ino); the lowest bit is the rightmost column
