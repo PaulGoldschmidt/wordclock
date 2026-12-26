@@ -1,4 +1,4 @@
-int sensorValue, maxBrightnessCalc, minBrightnessCalc, lsensorValue;
+int rawLight, lightDark, lightBright, sensorValue, maxBrightnessCalc, minBrightnessCalc, lsensorValue;
 byte value_now;
 
 bool isNight() { // Night may span midnight (e.g. 23 -> 6) or lie within one day (e.g. 0 -> 7)
@@ -8,15 +8,16 @@ bool isNight() { // Night may span midnight (e.g. 23 -> 6) or lie within one day
   return (stunde >= NTbeginH) && (stunde < NTendH);
 }
 
+bool lightCalibrated() { // Unset is 0/0, or -1/-1 on clocks set up before 6.5
+  return lightDark >= 0 && lightBright >= lightDark + 20;
+}
+
 void LDR() {
   unsigned int sum = 0; // Average of 8 readings (~1 ms) against noise and flicker; 8 * 1023 fits in 16 bits
   for (byte k = 0; k < 8; k++) {
     sum += analogRead(A0);
   }
-  sensorValue = (sum / 8) / LDRDivider;
-  if (sensorValue > 255) {
-    sensorValue = 255;
-  }
+  rawLight = sum / 8;
   if (isNight()) {
     maxBrightnessCalc = brightness_maxNT;
     minBrightnessCalc = brightness_minNT;
@@ -25,6 +26,12 @@ void LDR() {
   else {
     maxBrightnessCalc = brightness_maxDT;
     minBrightnessCalc = brightness_minDT;
+  }
+  if (lightCalibrated()) { // The measured dark and bright room get the minimum and maximum brightness
+    sensorValue = map(constrain(rawLight, lightDark, lightBright), lightDark, lightBright, minBrightnessCalc, maxBrightnessCalc);
+  }
+  else {
+    sensorValue = min(rawLight / LDRDivider, 255);
   }
   calc();
 }
@@ -90,7 +97,7 @@ void loadSettings() {
   B = EEPROM.read(EE_BLUE);
   enableTimechange = EEPROM.read(EE_TIMECHANGE);
   enableColorCycle = EEPROM.read(EE_COLOR_MODE);
-  if (enableColorCycle > 3) {
+  if (enableColorCycle > 7) {
     enableColorCycle = 0; // Unknown mode in EEPROM: use the fixed colour
   }
   if (enableColorCycle == 1) {
@@ -110,6 +117,8 @@ void loadSettings() {
   birthdayDay = EEPROM.read(EE_BIRTH_DAY);
   birthdayMonth = EEPROM.read(EE_BIRTH_MONTH);
   smoothMinutes = EEPROM.read(EE_SMOOTH) == 1;
+  lightDark = eepromReadInt(EE_LIGHT_DARK);
+  lightBright = eepromReadInt(EE_LIGHT_BRIGHT);
 }
 
 void writeDefaultSettings() { // Factory defaults, shared by the first setup and reset ('*')
@@ -130,6 +139,11 @@ void writeDefaultSettings() { // Factory defaults, shared by the first setup and
   EEPROM.update(EE_BIRTH_DAY, 0);
   EEPROM.update(EE_BIRTH_MONTH, 0);
   EEPROM.update(EE_SMOOTH, 0);
+  EEPROM.update(EE_SECOND_RED, 255);
+  EEPROM.update(EE_SECOND_RED + 1, 147);
+  EEPROM.update(EE_SECOND_RED + 2, 41);
+  eepromWriteInt(EE_LIGHT_DARK, 0);
+  eepromWriteInt(EE_LIGHT_BRIGHT, 0);
 }
 
 void EEPROM_Read() {

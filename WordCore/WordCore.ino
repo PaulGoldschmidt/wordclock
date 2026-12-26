@@ -8,7 +8,7 @@
 #include <EEPROM.h>
 #include <Wire.h>
 
-#define VERSION "6.4" // 6.3 adds the temperature display, 6.4 fireworks and smooth minute changes; the website uses VERSION= in the status to tell them apart
+#define VERSION "6.5" // 6.3 adds the temperature display, 6.4 fireworks and smooth minute changes, 6.5 the colour modes 4-7 and the light sensor calibration; the website uses VERSION= in the status to tell them apart
 #define MAX_POWER_MA 2000 // LED current limit in mA at 5 V; match it to the power supply
 #define USB_POWER_MA 400  // Limit when a PC is connected at boot (the clock may be powered from USB)
 
@@ -26,7 +26,9 @@ enum {
   EE_DELIVERY_MONTH = 12,
   EE_DELIVERY_DAY = 13,
   EE_CLOCK_NUMBER = 14,   // Random clock number, set at first setup
-  EE_COLOR_MODE = 15,     // 0 = fixed colour, 1 = slow cycle, 2 = colourful, 3 = rainbow
+  EE_COLOR_MODE = 15,     // 0 = fixed colour, 1 = slow cycle, 2 = colourful, 3 = rainbow, 4 = daylight,
+                          // 5 = hour in the second colour, 6 = gradient from the fixed to the second colour,
+                          // 7 = temperature
   EE_RTC_FAILURES = 16,   // RTC failures (each outage counted once)
   EE_PC_WRITES = 17,      // Serial commands received
   EE_RESETS = 18,         // Factory resets ('*')
@@ -40,7 +42,10 @@ enum {
   EE_TEMP_OFFSET = 26,    // Temperature correction in degrees + 9 (0-18), anything else = no correction
   EE_BIRTH_DAY = 27,      // Birthday with fireworks; 0, or 255 on clocks set up before 6.4 = none
   EE_BIRTH_MONTH = 28,
-  EE_SMOOTH = 29          // Minute change: 1 = blend, anything else = switch immediately
+  EE_SMOOTH = 29,         // Minute change: 1 = blend, anything else = switch immediately
+  EE_SECOND_RED = 30,     // Second colour R, G, B (30-32) for modes 5 and 6; white on clocks set up before 6.5
+  EE_LIGHT_DARK = 33,     // int (33+34): sensor reading in the dark room, see lightCalibrated()
+  EE_LIGHT_BRIGHT = 35    // int (35+36): sensor reading in the bright room
 };
 
 DS3231 clock;

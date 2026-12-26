@@ -21,9 +21,20 @@ void SerialCommunication() {
       setColorMode(3); // Rainbow
     }
     if (mode_read.charAt(1) == '/') {
-      if (analyzeAndSetRGB()) { // Switch to the fixed colour only if the colour is valid
+      if (analyzeAndSetColors(1)) { // Switch to the fixed colour only if the colour is valid
         EEPROM.update(EE_COLOR_MODE, 0);
         enableColorCycle = 0;
+      }
+    }
+    if (mode_read.charAt(1) == '4') {
+      setColorMode(4); // Daylight
+    }
+    if (mode_read.charAt(1) == '7') {
+      setColorMode(7); // Temperature
+    }
+    if (mode_read.charAt(1) == '5' || mode_read.charAt(1) == '6') { // Two colours, own gradient
+      if (analyzeAndSetColors(2)) {
+        setColorMode(mode_read.charAt(1) - '0');
       }
     }
   }
@@ -42,6 +53,17 @@ void SerialCommunication() {
   else if (mode_read.charAt(0) == '$') { // Test of the fireworks
     fireworks(FIREWORKS_SECONDS);
     Serial.println(F("Feuerwerk beendet"));
+  }
+
+  else if (mode_read.charAt(0) == '[') { // Light sensor calibration "[DDDDBBBB": reading dark, bright; 0 0 = none
+    int dark = parseNumber(1, 4, 0, 1023);
+    int bright = parseNumber(5, 4, 0, 1023);
+    if (dark >= 0 && bright >= 0) {
+      lightDark = dark;
+      lightBright = bright;
+      eepromWriteInt(EE_LIGHT_DARK, dark);
+      eepromWriteInt(EE_LIGHT_BRIGHT, bright);
+    }
   }
 
   else if (mode_read.charAt(0) == '<') { // Minute change: "<1" = blend, "<0" = switch immediately
@@ -195,20 +217,23 @@ void setColorMode(byte mode) {
   }
 }
 
-bool analyzeAndSetRGB() { // Parses '#/RRRGGGBBB'; returns false if the colour is invalid
-  int r = parseNumber(2, 3, 0, 255);
-  int g = parseNumber(5, 3, 0, 255);
-  int b = parseNumber(8, 3, 0, 255);
-  if (r < 0 || g < 0 || b < 0) {
-    invalidCommand();
-    return false;
+// Parses one or two colours from '#/RRRGGGBBB' or '#5RRRGGGBBBRRRGGGBBB'. Returns false and changes
+// nothing if a value is invalid.
+bool analyzeAndSetColors(byte count) {
+  int values[6];
+  for (byte k = 0; k < count * 3; k++) {
+    values[k] = parseNumber(2 + 3 * k, 3, 0, 255);
+    if (values[k] < 0) {
+      invalidCommand();
+      return false;
+    }
   }
-  R = r;
-  G = g;
-  B = b;
-  EEPROM.update(EE_RED, R);
-  EEPROM.update(EE_GREEN, G);
-  EEPROM.update(EE_BLUE, B);
+  for (byte k = 0; k < count * 3; k++) {
+    EEPROM.update(k < 3 ? EE_RED + k : EE_SECOND_RED + k - 3, values[k]);
+  }
+  R = values[0];
+  G = values[1];
+  B = values[2];
   return true;
 }
 
@@ -265,6 +290,15 @@ void sendConfigOfClockToPC() {
   Serial.println(birthdayMonth <= 12 ? birthdayDay * 100 + birthdayMonth : 0);
   Serial.print(F("SMOOTH="));
   Serial.println(smoothMinutes);
+  Serial.print(F("SECOND="));
+  for (byte k = 0; k < 3; k++) {
+    Serial.print(EEPROM.read(EE_SECOND_RED + k));
+    Serial.print(k < 2 ? '/' : '\n');
+  }
+  Serial.print(F("LIGHT="));
+  Serial.print(lightCalibrated() ? lightDark : 0);
+  Serial.print(F("/"));
+  Serial.println(lightCalibrated() ? lightBright : 0);
   Serial.print(F("VERSION="));
   Serial.println(F(VERSION));
   Serial.println(F("STATUS END"));
@@ -342,6 +376,8 @@ void SerialDebug() {
   Serial.print(F(", wobei der LDR den Wert "));
   Serial.print(sensorValue);
   Serial.println(F(" hat."));
+  Serial.print(F("Lichtsensor roh: "));
+  Serial.println(rawLight);
   Serial.print(F("Temperatur ohne Korrektur: "));
   Serial.println(readTemperature());
   Serial.print(F("Update der LEDs: "));

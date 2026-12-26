@@ -36,7 +36,63 @@ const byte ROW_COLORS[11][3] = {
   {180, 0, 75}
 };
 
-// Colour for LED pos: mode 2 steps the colour per LED, mode 3 uses the colour of its row
+// Mode 4 daylight: colours at certain times {hour, R, G, B}, blended in between
+const byte DAYLIGHT[][4] = {
+  {0, 255, 60, 0},
+  {5, 255, 60, 0},
+  {8, 255, 170, 90},
+  {12, 200, 220, 255},
+  {16, 200, 220, 255},
+  {19, 255, 147, 41},
+  {22, 255, 60, 0},
+  {24, 255, 60, 0}
+};
+
+// Mode 7 temperature: colours at certain degrees {degrees, R, G, B}, blended in between
+const byte TEMPERATURES[][4] = {
+  {5, 0, 0, 255},
+  {16, 0, 180, 255},
+  {20, 0, 255, 100},
+  {23, 255, 180, 0},
+  {27, 255, 50, 0},
+  {32, 255, 0, 0}
+};
+
+// Sets R, G and B from a colour table. value is in units of the first column divided by scale;
+// outside the table the first or last colour applies.
+void tableColor(const byte table[][4], byte rows, int value, byte scale) {
+  value = constrain(value, table[0][0] * scale, table[rows - 1][0] * scale);
+  byte k = 1;
+  while (k < rows - 1 && value >= table[k][0] * scale) {
+    k++;
+  }
+  int from = table[k - 1][0] * scale, to = table[k][0] * scale;
+  R = map(value, from, to, table[k - 1][1], table[k][1]);
+  G = map(value, from, to, table[k - 1][2], table[k][2]);
+  B = map(value, from, to, table[k - 1][3], table[k][3]);
+}
+
+void startColor() { // Before drawing: colour of the first LED in mode 2, of all LEDs in modes 4 and 7
+  if (enableColorCycle == 2) {
+    R = 255;
+    G = 0;
+    B = 0;
+  }
+  else if (enableColorCycle == 4) {
+    tableColor(DAYLIGHT, sizeof(DAYLIGHT) / 4, stunde * 60 + minute, 60);
+  }
+  else if (enableColorCycle == 7) {
+    tableColor(TEMPERATURES, sizeof(TEMPERATURES) / 4, readTemperature() + temperatureOffset, 1);
+  }
+}
+
+int mixColor(byte channel, byte tenths) { // Fixed colour with the given share of the second colour
+  int first = EEPROM.read(EE_RED + channel);
+  return first + (EEPROM.read(EE_SECOND_RED + channel) - first) * tenths / 10;
+}
+
+// Colour for LED pos: mode 2 steps the colour per LED, mode 3 uses the colour of its row,
+// modes 5 and 6 mix the fixed and the second colour
 void ColorLEDCycle(byte pos) {
   if (enableColorCycle == 2) {
     if (R > 0 && B == 0) {
@@ -84,6 +140,22 @@ void ColorLEDCycle(byte pos) {
       G = ROW_COLORS[pos / 11][1];
       B = ROW_COLORS[pos / 11][2];
     }
+  }
+
+  else if (enableColorCycle == 5 || enableColorCycle == 6) {
+    byte tenths = 0;
+    if (enableColorCycle == 5) {
+      tenths = (pos >= 48 && pos <= 117) ? 10 : 0; // LEDs of the hour words
+    }
+    else if (pos <= 120) {
+      tenths = pos / 11; // Row
+    }
+    else if (pos == 121 || pos == 124) { // Bottom corners
+      tenths = 10;
+    }
+    R = mixColor(0, tenths);
+    G = mixColor(1, tenths);
+    B = mixColor(2, tenths);
   }
 }
 
@@ -143,11 +215,7 @@ void drawTime() { // Puts the time into leds without showing it
   if (enableColorCycle == 1 && minute != lastminute) {
     ColorCycle(); // One step per minute; a redraw after a command does not advance the cycle
   }
-  if (enableColorCycle == 2) {
-    R = 255;
-    G = 0;
-    B = 0;
-  }
+  startColor();
   ESIST();
   if (cMinute == 5 || cMinute == 25 || cMinute == 35 || cMinute == 55) {
     FUENF();

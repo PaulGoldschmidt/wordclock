@@ -24,7 +24,7 @@ void lightWord(byte from, byte to) {
 void ESIST() { // "ES IST"; in mode 2 the first letter keeps the start colour (no colour step)
   const byte letters[] = {0, 1, 3, 4, 5};
   for (byte k = 0; k < 5; k++) {
-    if (k > 0 || enableColorCycle == 3) {
+    if (k > 0 || enableColorCycle != 2) {
       ColorLEDCycle(letters[k]);
     }
     leds[letters[k]].setRGB(R, G, B);
@@ -61,6 +61,13 @@ void HOUR(byte h) {
   lightWord(HOUR_WORDS[h % 12][0], HOUR_WORDS[h % 12][1]);
 }
 
+void lightCorner(byte k) {
+  if (enableColorCycle == 5 || enableColorCycle == 6) { // The other modes set R, G and B in RAND1-4
+    ColorLEDCycle(k);
+  }
+  leds[k].setRGB(R, G, B);
+}
+
 void RAND1() {
   if (enableColorCycle == 2) {
     R = 255;
@@ -72,7 +79,7 @@ void RAND1() {
     G = 0;
     B = 0;
   }
-  leds[123].setRGB(R, G, B);
+  lightCorner(123);
 }
 
 void RAND2() {
@@ -82,7 +89,7 @@ void RAND2() {
     G = 191;
     B = 0;
   }
-  leds[122].setRGB(R, G, B);
+  lightCorner(122);
 }
 
 void RAND3() {
@@ -97,7 +104,7 @@ void RAND3() {
     G = 0;
     B = 75;
   }
-  leds[124].setRGB(R, G, B);
+  lightCorner(124);
 }
 
 void RAND4() {
@@ -112,7 +119,7 @@ void RAND4() {
     G = 0;
     B = 75;
   }
-  leds[121].setRGB(R, G, B);
+  lightCorner(121);
   if (enableColorCycle == 3) {
     R = 255;
     G = 0;
