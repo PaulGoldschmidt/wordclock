@@ -80,7 +80,6 @@ void setup() {
 void loop() {
   CheckForSerial();
   RTCRead();
-  waitForFireworks();
   if (rtcError) { // No valid time: blink the logo green until '@' sets the time
     Error_RTC();
     Statistics();
@@ -92,4 +91,5 @@ void loop() {
   if (!Temperature_Routine()) {LED_Routine();}
   Statistics();
   delay(1500);
+  waitForMinute();
 }

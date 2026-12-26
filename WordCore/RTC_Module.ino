@@ -20,6 +20,20 @@ void RTCRead() {
   if (summertime_EU() == true) {nextHour();} // The RTC keeps CET; add the summer hour
 }
 
+// Holds the loop during the last 2 s of a minute, so that the display changes exactly on the minute
+// although loop() only runs every 1.5 s. A command from the PC ends the wait.
+void waitForMinute() {
+  RTCRead();
+  if (rtcError || sekunde < 58) {
+    return;
+  }
+  byte current = minute;
+  for (byte k = 0; k < 110 && minute == current && Serial.available() < 13; k++) { // Limited in case the RTC stops
+    delay(20);
+    RTCRead();
+  }
+}
+
 void nextHour() { // Carries up to the year
   if (++stunde < 24) {
     return;

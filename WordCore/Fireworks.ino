@@ -17,20 +17,6 @@ byte fireworksDuration() { // In seconds for the current hour, 0 = none
   return birthday || (datum == 31 && monat == 12) ? FIREWORKS_SECONDS : 0;
 }
 
-// Holds the loop during the last seconds before fireworks so that they start exactly on the hour
-void waitForFireworks() {
-  if (minute != 59 || sekunde < 55) {
-    return;
-  }
-  nextHour();
-  bool due = fireworksDuration() > 0;
-  RTCRead(); // Back to the current time
-  for (byte k = 0; due && k < 255 && minute == 59; k++) { // Limited to about 5 s in case the RTC stops
-    delay(20);
-    RTCRead();
-  }
-}
-
 void Fireworks_Routine() {
   byte duration = fireworksDuration();
   if (minute == 0 && sekunde < duration) {
@@ -57,7 +43,7 @@ void fireworks(byte seconds) {
     delay(60);
     elapsed = millis() - start;
   }
-  RTCRead();
+  waitForMinute(); // The midnight show ends just before 0:01
   if (!rtcError) {
     int brightnessNow = FastLED.getBrightness();
     LDR(); // Chooses applied_value for the time display; without a fade, as update_leds is set
