@@ -89,74 +89,108 @@ void ColorLEDCycle(byte pos) {
 
 void LED_Routine() {
   if (minute != lastminute || update_leds == true) {
-    FastLED.clear();
+    bool smooth = smoothMinutes && !update_leds; // Redraws after commands stay immediate
     update_leds = false;
     lupdate_leds = true; // Only for the debug output
-    int modMinute = minute % 5; // 0-4 extra minutes, shown by the corner LEDs
-    int cMinute = minute - modMinute;
-    // From :25 on, the next hour is shown ("FUENF VOR HALB ZWEI" at 1:25)
-    int cStunde = stunde;
-    if (minute >= 25) {
-      if (stunde == 0 || stunde == 12 || stunde == 24) {
-        cStunde = 1;
-      }
-      else {
-        cStunde = stunde + 1;
-      }
-    }
-    if (enableColorCycle == 1 && minute != lastminute) {
-      ColorCycle(); // One step per minute; a redraw after a command does not advance the cycle
-    }
-    if (enableColorCycle == 2) {
-      R = 255;
-      G = 0;
-      B = 0;
-    }
-    ESIST();
-    if (cMinute == 5 || cMinute == 25 || cMinute == 35 || cMinute == 55) {
-      FUENF();
-    }
-    if (cMinute == 20 || cMinute == 40) {
-      ZWANZIG();
-    }
-    if (cMinute == 10 || cMinute == 50) {
-      ZEHN();
-    }
-    if (cMinute == 15 || cMinute == 45) {
-      VIERTEL();
-    }
-    if (cMinute == 25 || cMinute == 40 || cMinute == 45 || cMinute == 50 || cMinute == 55) {
-      VOR();
-    }
-    if (cMinute == 5 || cMinute == 10 || cMinute == 15 || cMinute == 20 || cMinute == 35) {
-      NACH();
-    }
-    if (cMinute == 25 || cMinute == 30 || cMinute == 35) {
-      HALB();
-    }
-
-    if (cStunde % 12 == 1 && cMinute == 0) {
-      EIN(); // "EIN UHR", not "EINS UHR"
+    if (smooth) {
+      blendToTime(500, applied_value);
     }
     else {
-      HOUR(cStunde); // 0/12/24 -> ZWOELF, 1/13 -> EINS, ...
+      drawTime();
+      FastLED.show();
     }
-    if (cMinute == 0) {
-      UHR();
-    }
-    if (modMinute == 1) {
-      RAND1();
-    }
-    else if (modMinute == 2) {
-      RAND2();
-    }
-    else if (modMinute == 3) {
-      RAND3();
-    }
-    else if (modMinute == 4) {
-      RAND4();
-    }
-    FastLED.show();
-    lastminute = minute;
   }
+}
+
+// Dissolves the current picture into the time, and the brightness from fromBrightness into applied_value
+void blendToTime(int duration, int fromBrightness) {
+  CRGB target[NUM_LEDS];
+  byte steps = duration / 20;
+  memcpy(target, leds, sizeof(leds));
+  drawTime();
+  for (byte k = 0; k < NUM_LEDS; k++) {
+    CRGB old = target[k];
+    target[k] = leds[k];
+    leds[k] = old;
+  }
+  unsigned long start = millis();
+  for (byte k = 1; k <= steps; k++) {
+    for (byte led = 0; led < NUM_LEDS; led++) { // Not with nblend(): it overflows on the ATmega328P
+      for (byte c = 0; c < 3; c++) {
+        leds[led][c] += (target[led][c] - leds[led][c]) / (steps + 1 - k); // The last step reaches the target exactly
+      }
+    }
+    FastLED.setBrightness(fromBrightness + (applied_value - fromBrightness) * k / steps);
+    FastLED.show();
+    while (millis() - start < k * 20UL) {} // 20 ms per step including the calculation
+  }
+}
+
+void drawTime() { // Puts the time into leds without showing it
+  FastLED.clear();
+  int modMinute = minute % 5; // 0-4 extra minutes, shown by the corner LEDs
+  int cMinute = minute - modMinute;
+  // From :25 on, the next hour is shown ("FUENF VOR HALB ZWEI" at 1:25)
+  int cStunde = stunde;
+  if (minute >= 25) {
+    if (stunde == 0 || stunde == 12 || stunde == 24) {
+      cStunde = 1;
+    }
+    else {
+      cStunde = stunde + 1;
+    }
+  }
+  if (enableColorCycle == 1 && minute != lastminute) {
+    ColorCycle(); // One step per minute; a redraw after a command does not advance the cycle
+  }
+  if (enableColorCycle == 2) {
+    R = 255;
+    G = 0;
+    B = 0;
+  }
+  ESIST();
+  if (cMinute == 5 || cMinute == 25 || cMinute == 35 || cMinute == 55) {
+    FUENF();
+  }
+  if (cMinute == 20 || cMinute == 40) {
+    ZWANZIG();
+  }
+  if (cMinute == 10 || cMinute == 50) {
+    ZEHN();
+  }
+  if (cMinute == 15 || cMinute == 45) {
+    VIERTEL();
+  }
+  if (cMinute == 25 || cMinute == 40 || cMinute == 45 || cMinute == 50 || cMinute == 55) {
+    VOR();
+  }
+  if (cMinute == 5 || cMinute == 10 || cMinute == 15 || cMinute == 20 || cMinute == 35) {
+    NACH();
+  }
+  if (cMinute == 25 || cMinute == 30 || cMinute == 35) {
+    HALB();
+  }
+
+  if (cStunde % 12 == 1 && cMinute == 0) {
+    EIN(); // "EIN UHR", not "EINS UHR"
+  }
+  else {
+    HOUR(cStunde); // 0/12/24 -> ZWOELF, 1/13 -> EINS, ...
+  }
+  if (cMinute == 0) {
+    UHR();
+  }
+  if (modMinute == 1) {
+    RAND1();
+  }
+  else if (modMinute == 2) {
+    RAND2();
+  }
+  else if (modMinute == 3) {
+    RAND3();
+  }
+  else if (modMinute == 4) {
+    RAND4();
+  }
+  lastminute = minute;
 }

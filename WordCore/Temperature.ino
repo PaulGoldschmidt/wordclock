@@ -54,7 +54,7 @@ void drawTemperature(int value) {
   for (byte row = 0; row < 11; row++) {
     for (byte col = 0; col < 11; col++) {
       if (rows[row] & (1 << (10 - col))) {
-        byte k = row * 11 + (row % 2 == 0 ? col : 10 - col); // Serpentine wiring
+        byte k = matrixLed(row, col);
         ColorLEDCycle(k);
         leds[k].setRGB(R, G, B);
       }

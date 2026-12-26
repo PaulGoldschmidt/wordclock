@@ -1,5 +1,4 @@
 int sensorValue, maxBrightnessCalc, minBrightnessCalc, lsensorValue;
-byte applied_value;
 byte value_now;
 
 bool isNight() { // Night may span midnight (e.g. 23 -> 6) or lie within one day (e.g. 0 -> 7)
@@ -108,6 +107,9 @@ void loadSettings() {
   showTemperature = EEPROM.read(EE_TEMP_SHOW) == 1;
   byte offset = EEPROM.read(EE_TEMP_OFFSET);
   temperatureOffset = offset <= 18 ? offset - 9 : 0;
+  birthdayDay = EEPROM.read(EE_BIRTH_DAY);
+  birthdayMonth = EEPROM.read(EE_BIRTH_MONTH);
+  smoothMinutes = EEPROM.read(EE_SMOOTH) == 1;
 }
 
 void writeDefaultSettings() { // Factory defaults, shared by the first setup and reset ('*')
@@ -125,6 +127,9 @@ void writeDefaultSettings() { // Factory defaults, shared by the first setup and
   EEPROM.update(EE_LDR_DIVIDER, 3);
   EEPROM.update(EE_TEMP_SHOW, 0);
   EEPROM.update(EE_TEMP_OFFSET, 9);
+  EEPROM.update(EE_BIRTH_DAY, 0);
+  EEPROM.update(EE_BIRTH_MONTH, 0);
+  EEPROM.update(EE_SMOOTH, 0);
 }
 
 void EEPROM_Read() {

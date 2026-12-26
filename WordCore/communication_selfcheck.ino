@@ -39,6 +39,30 @@ void SerialCommunication() {
     analyzeAndSetTimechange();
   }
 
+  else if (mode_read.charAt(0) == '$') { // Test of the fireworks
+    fireworks(FIREWORKS_SECONDS);
+    Serial.println(F("Feuerwerk beendet"));
+  }
+
+  else if (mode_read.charAt(0) == '<') { // Minute change: "<1" = blend, "<0" = switch immediately
+    int smooth = parseNumber(1, 1, 0, 1);
+    if (smooth >= 0) {
+      smoothMinutes = smooth;
+      EEPROM.update(EE_SMOOTH, smooth);
+    }
+  }
+
+  else if (mode_read.charAt(0) == '>') { // Birthday ">DDMM", 0000 = none
+    int d = parseNumber(1, 2, 0, 31);
+    int mo = parseNumber(3, 2, 0, 12);
+    if (d >= 0 && mo >= 0) {
+      birthdayDay = d;
+      birthdayMonth = mo;
+      EEPROM.update(EE_BIRTH_DAY, d);
+      EEPROM.update(EE_BIRTH_MONTH, mo);
+    }
+  }
+
   else if (mode_read.charAt(0) == '~') {
     analyzeAndSetTemperature();
   }
@@ -237,6 +261,10 @@ void sendConfigOfClockToPC() {
   Serial.println(showTemperature);
   Serial.print(F("TEMPOFFSET="));
   Serial.println(temperatureOffset);
+  Serial.print(F("BIRTHDAY=")); // DDMM without leading zero, 0 = none
+  Serial.println(birthdayMonth <= 12 ? birthdayDay * 100 + birthdayMonth : 0);
+  Serial.print(F("SMOOTH="));
+  Serial.println(smoothMinutes);
   Serial.print(F("VERSION="));
   Serial.println(F(VERSION));
   Serial.println(F("STATUS END"));

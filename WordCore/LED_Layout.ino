@@ -1,3 +1,7 @@
+byte matrixLed(byte row, byte col) { // Rows are wired as a serpentine: odd rows run right to left
+  return row * 11 + (row % 2 == 0 ? col : 10 - col);
+}
+
 // Lights one word, a contiguous LED range from its first to its last letter. Rows are wired as a
 // serpentine, so on right-to-left rows from > to. The order matters for the gradient in mode 2.
 void lightWord(byte from, byte to) {

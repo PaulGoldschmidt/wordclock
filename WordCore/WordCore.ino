@@ -8,7 +8,7 @@
 #include <EEPROM.h>
 #include <Wire.h>
 
-#define VERSION "6.3" // 6.3 adds the temperature display; the website uses VERSION= in the status to tell them apart
+#define VERSION "6.4" // 6.3 adds the temperature display, 6.4 fireworks and smooth minute changes; the website uses VERSION= in the status to tell them apart
 #define MAX_POWER_MA 2000 // LED current limit in mA at 5 V; match it to the power supply
 #define USB_POWER_MA 400  // Limit when a PC is connected at boot (the clock may be powered from USB)
 
@@ -37,7 +37,10 @@ enum {
   EE_INIT_DONE = 23,      // 1 = EEPROM initialised (first setup done)
   EE_LDR_DIVIDER = 24,    // Divider for the LDR reading
   EE_TEMP_SHOW = 25,      // Temperature display: 1 = on, anything else = off (255 on clocks set up before 6.3)
-  EE_TEMP_OFFSET = 26     // Temperature correction in degrees + 9 (0-18), anything else = no correction
+  EE_TEMP_OFFSET = 26,    // Temperature correction in degrees + 9 (0-18), anything else = no correction
+  EE_BIRTH_DAY = 27,      // Birthday with fireworks; 0, or 255 on clocks set up before 6.4 = none
+  EE_BIRTH_MONTH = 28,
+  EE_SMOOTH = 29          // Minute change: 1 = blend, anything else = switch immediately
 };
 
 DS3231 clock;
@@ -46,11 +49,12 @@ RTCDateTime dt;
 // Debug output; startup() turns it off unless a PC is connected at boot
 bool SerialDebug_enable = true;
 
-byte red, green, blue, sekunde, minute, stunde, datum, monat, lastminute, brightness, brightness_maxNT, brightness_maxDT, brightness_minNT, brightness_minDT, NTbeginH, NTendH, enableTimechange, enableColorCycle, LDRDivider, InitalsetupDone;
+byte red, green, blue, sekunde, minute, stunde, datum, monat, lastminute, brightness, brightness_maxNT, brightness_maxDT, brightness_minNT, brightness_minDT, NTbeginH, NTendH, enableTimechange, enableColorCycle, LDRDivider, InitalsetupDone, birthdayDay, birthdayMonth;
 int jahr, startups, runtime, R, G, B; 
 uint32_t lastTime; // Same type as millis(), so millis() - lastTime is overflow-safe
-bool update_leds = false, lupdate_leds = false, rtcError = false, showTemperature = false;
+bool update_leds = false, lupdate_leds = false, rtcError = false, showTemperature = false, smoothMinutes = false;
 int temperatureOffset = 0;
+byte applied_value; // Current brightness as chosen by LDR()
 String mode_read = "";
 const int NUM_LEDS = 125; // 11x11 matrix (0-120) + 4 corner LEDs (121-124)
 
@@ -76,12 +80,14 @@ void setup() {
 void loop() {
   CheckForSerial();
   RTCRead();
+  waitForFireworks();
   if (rtcError) { // No valid time: blink the logo green until '@' sets the time
     Error_RTC();
     Statistics();
     return;
   }
   if (SerialDebug_enable == true) {SerialDebug();}
+  Fireworks_Routine();
   LDR();
   if (!Temperature_Routine()) {LED_Routine();}
   Statistics();
