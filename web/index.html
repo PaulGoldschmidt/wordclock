@@ -89,8 +89,17 @@
           <button class="mode" data-mode="1" role="radio"><svg class="mini mini-cycle" aria-hidden="true"></svg><span>Farbverlauf</span></button>
           <button class="mode" data-mode="2" role="radio"><svg class="mini" aria-hidden="true"></svg><span>Bunt</span></button>
           <button class="mode" data-mode="3" role="radio"><svg class="mini" aria-hidden="true"></svg><span>Regenbogen</span></button>
+          <button class="mode" data-mode="4" role="radio"><svg class="mini" aria-hidden="true"></svg><span>Tageslicht</span></button>
+          <button class="mode" data-mode="5" role="radio"><svg class="mini" aria-hidden="true"></svg><span>Zwei Farben</span></button>
+          <button class="mode" data-mode="6" role="radio"><svg class="mini" aria-hidden="true"></svg><span>Eigener Verlauf</span></button>
+          <button class="mode" data-mode="7" role="radio"><svg class="mini" aria-hidden="true"></svg><span>Temperatur</span></button>
         </div>
         <p class="note" id="modeNote"></p>
+        <p class="note warn" id="modeOld" hidden>Dafür braucht die Uhr Firmware 6.5. Du kannst sie unten aktualisieren.</p>
+        <div class="seg seg-colors" id="colorPart" role="group" aria-label="Welche Farbe einstellen">
+          <button data-part="color"></button>
+          <button data-part="second"></button>
+        </div>
         <div class="colors" id="colors">
           <div class="swatches" id="swatches" role="radiogroup" aria-label="Farbe"></div>
           <label class="picker" title="Eigene Farbe">
@@ -130,9 +139,19 @@
 
       <article class="card" id="cardLdr">
         <h2><span class="num">04</span>Lichtsensor</h2>
-        <label class="range range-wide"><span>Teiler</span><input type="range" id="ldr" min="1" max="9" step="1"><output for="ldr"></output></label>
-        <div class="scale" aria-hidden="true"><span>heller</span><span>dunkler</span></div>
-        <p class="note">Die Uhr teilt den Messwert des Sensors durch diese Zahl. Ein größerer Teiler macht sie im selben Raum dunkler.</p>
+        <p class="note">Je nach Einbau sieht der Sensor unterschiedlich viel Licht. Miss ihn deshalb einmal im hellen und einmal im dunklen Raum: Dazwischen regelt die Uhr vom Minimum bis zum Maximum.</p>
+        <div class="actions">
+          <button id="measureBright" class="btn needs-conn">Hell messen</button>
+          <button id="measureDark" class="btn needs-conn">Dunkel messen</button>
+          <button id="clearLight" class="btn">Messung verwerfen</button>
+        </div>
+        <p class="note" id="lightState"></p>
+        <p class="note warn" id="lightOld" hidden>Zum Messen braucht die Uhr Firmware 6.5. Du kannst sie unten aktualisieren.</p>
+        <div id="divider">
+          <label class="range range-wide"><span>Teiler</span><input type="range" id="ldr" min="1" max="9" step="1"><output for="ldr"></output></label>
+          <div class="scale" aria-hidden="true"><span>heller</span><span>dunkler</span></div>
+          <p class="note">Ohne Messung teilt die Uhr den Wert des Sensors durch diese Zahl. Ein größerer Teiler macht sie im selben Raum dunkler.</p>
+        </div>
         <p class="live" id="ldrLive" hidden></p>
         <div class="actions"><button id="applyLdr" class="btn btn-primary needs-conn">Übernehmen</button></div>
       </article>

@@ -28,17 +28,24 @@ const MODE_NOTES = [
   'Die Farbe wandert langsam durch den Regenbogen: jede Minute ein kleiner Schritt, einmal ganz herum in knapp 13 Stunden.',
   'Jeder Buchstabe eine Farbe weiter, wie ein Farbverlauf durch den Satz.',
   'Ein Regenbogen von oben nach unten, eine Farbe pro Zeile.',
+  'Die Farbe folgt der Tageszeit: mittags kühles Weiß, abends warmes Weiß, nachts tiefes Orange.',
+  'Die Stunde leuchtet in einer eigenen Farbe.',
+  'Ein Verlauf von oben nach unten zwischen zwei Farben deiner Wahl.',
+  'Die Farbe zeigt die Temperatur: kalt ist blau, um 20 °C grün, warm ist rot. Die Korrektur stellst du unter „Temperatur“ ein.',
 ];
 
 // Setting keys as used in ui.draft and ui.known
 const BRIGHT_KEYS = ['dayMin', 'dayMax', 'nightMin', 'nightMax', 'nightBegin', 'nightEnd'];
 const SLIDERS = ['dayMin', 'dayMax', 'nightMin', 'nightMax', 'ldr', 'tempOffset'];
 const TEMP_KEYS = ['tempShow', 'tempOffset'];
+const LIGHT_KEYS = ['lightDark', 'lightBright'];
 const BIRTH_KEYS = ['birthDay', 'birthMonth'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const SETTINGS = [...BRIGHT_KEYS, ...TEMP_KEYS, ...BIRTH_KEYS, 'smooth', 'ldr', 'timechange', 'mode'];
+const SETTINGS = [...BRIGHT_KEYS, ...TEMP_KEYS, ...BIRTH_KEYS, ...LIGHT_KEYS, 'smooth', 'ldr', 'timechange', 'mode'];
 
-const clone = (s) => ({ ...s, color: [...s.color] });
+const clone = (s) => ({ ...s, color: [...s.color], second: [...s.second] });
+const COLOR_PARTS = { 5: ['Text', 'Stunde'], 6: ['Oben', 'Unten'] }; // modes with two colours
+const usesColor = (mode) => mode === 0 || mode in COLOR_PARTS;
 const hm = (h, mi) => `${two(h)}:${two(mi)}`;
 const hms = (f) => `${hm(f.h, f.mi)}:${two(f.s)}`;
 
@@ -49,6 +56,8 @@ const ui = {
   known: null, // settings stored on the clock; a null value could not be read
   scrubMin: null, // preview time in minutes since midnight, null = live
   room: 'hell',
+  colorPart: 'color', // colour being edited: 'color' or 'second'
+  measuring: false, // a light sensor measurement is running
   tempPreview: false, // the temperature settings are hovered or focused
   overlay: null, // status display the clock is showing: { kind, start }
   timeMsg: null, // { text, cls, until }
@@ -56,6 +65,8 @@ const ui = {
 
 const usable = () => Boolean(ui.core) && (ui.state === 'ready' || ui.state === 'limited');
 const hasTemp = () => ui.core?.status?.tempShow !== undefined; // firmware 6.3 or later
+const hasMode = (mode) => mode < 4 || Boolean(ui.core?.status?.second); // modes 4-7: firmware 6.5 or later
+const hasLight = () => ui.core?.status?.lightDark !== undefined; // firmware 6.5 or later
 const hasFire = () => ui.core?.status?.birthDay !== undefined; // firmware 6.4 or later
 const busy = () => Boolean(ui.core?.busy);
 const nightAt = (h) => isNight(h, ui.draft.nightBegin, ui.draft.nightEnd, ui.core?.legacy);
@@ -63,13 +74,14 @@ const nightAt = (h) => isNight(h, ui.draft.nightBegin, ui.draft.nightEnd, ui.cor
 const wallFields = () => (ui.draft.timechange ? berlinFields : cetFields)(Date.now());
 const clockDst = () => ui.known?.timechange ?? ui.draft.timechange;
 
-let model = new WordClockModel(ui.draft.color, ui.draft.mode);
+let model = new WordClockModel(ui.draft.color, ui.draft.mode, ui.draft.second);
 let frameCache = { key: '', leds: null };
 let lastPlateKey = '';
 
 // ---------- Preview ----------
 function modelChanged() {
-  model = new WordClockModel(ui.draft.color, ui.draft.mode);
+  if (!(ui.draft.mode in COLOR_PARTS)) ui.colorPart = 'color';
+  model = new WordClockModel(ui.draft.color, ui.draft.mode, ui.draft.second);
   frameCache.key = '';
   updateMinis();
   syncControls();
@@ -80,6 +92,9 @@ function displayTime() {
   const c = ui.core?.clock;
   return c ? { ...c, source: 'clock' } : { ...wallFields(), source: 'computer' };
 }
+
+// Temperature as the clock shows it, including the correction; 21 °C while unknown
+const temperature = () => (ui.core?.telemetry.temperature ?? 21) + ui.draft.tempOffset;
 
 function previewBrightness(h) {
   const d = ui.draft;
@@ -129,8 +144,8 @@ function overlayFrame(t) {
 function temperatureFrame(tm) {
   const onClock = tm.source === 'clock' && ui.known?.tempShow && temperatureDue(tm.mi, tm.s);
   if (!ui.tempPreview && !onClock) return null;
-  const value = (ui.core?.telemetry.temperature ?? 21) + ui.draft.tempOffset;
-  const leds = model.renderTemperature(value);
+  const value = temperature();
+  const leds = model.renderTemperature(value, tm.h, tm.mi);
   return leds && { leds, level: visual(previewBrightness(tm.h).b), smooth: true, caption: `<b>${value} °C</b> ${onClock ? 'auf deiner Uhr' : 'in der Vorschau'}` };
 }
 
@@ -144,9 +159,9 @@ function render() {
   if (o) {
     ({ leds, level } = o);
   } else {
-    const key = `${tm.h}:${tm.mi}`;
+    const key = `${tm.h}:${tm.mi}:${ui.draft.mode === 7 ? temperature() : ''}`;
     if (frameCache.key && key !== frameCache.key && ui.scrubMin === null) hardSwitch = !ui.draft.smooth; // minute change
-    if (key !== frameCache.key) frameCache = { key, leds: model.render(tm.h, tm.mi) };
+    if (key !== frameCache.key) frameCache = { key, leds: model.render(tm.h, tm.mi, temperature()) };
     leds = frameCache.leds;
     level = visual(previewBrightness(tm.h).b);
   }
@@ -186,7 +201,10 @@ function renderLdr() {
   const box = $('ldrLive');
   box.hidden = !tel || tel.ldr === undefined;
   if (!box.hidden) {
-    const text = `Sensor jetzt: ${tel.ldr}, Helligkeit: ${tel.brightness}`;
+    const { lightDark: dark, lightBright: bright } = ui.draft;
+    const share = dark !== null && bright > dark ? Math.round((Math.min(Math.max(tel.light, dark), bright) - dark) / (bright - dark) * 100) : null;
+    const text = tel.light === undefined ? `Sensor jetzt: ${tel.ldr}, Helligkeit: ${tel.brightness}`
+      : `Sensor jetzt: ${tel.light} von 1023${share === null ? '' : ` = ${share} % hell`}`;
     if (box.textContent !== text) box.textContent = text;
   }
 }
@@ -260,14 +278,13 @@ function updateMinis() {
   document.querySelectorAll('.mode').forEach((btn) => {
     const mode = Number(btn.dataset.mode);
     const svg = btn.querySelector('svg');
-    // The colour-cycling modes always start at red, so only mode 0 depends on the chosen colour
-    if (mode === 0 || !svg.childNodes.length) {
-      miniPlate(svg, new WordClockModel(ui.draft.color, mode).render(10, 23)); // ES IST ZWANZIG NACH ZEHN + 3 dots
+    if (usesColor(mode) || !svg.childNodes.length) {
+      miniPlate(svg, new WordClockModel(ui.draft.color, mode, ui.draft.second).render(10, 23)); // ES IST ZWANZIG NACH ZEHN + 3 dots
     }
     btn.setAttribute('aria-checked', String(mode === ui.draft.mode));
   });
   // Page accent colour = clock colour, scaled to full brightness so dark colours stay visible
-  const c = ui.draft.mode === 0 ? ui.draft.color : [255, 120, 60];
+  const c = usesColor(ui.draft.mode) ? ui.draft.color : [255, 120, 60];
   const max = Math.max(...c, 1);
   document.documentElement.style.setProperty('--led', rgb(c.map((v) => Math.round((v * 255) / max))));
 }
@@ -289,14 +306,26 @@ function syncControls() {
   $('nightEnd').value = d.nightEnd;
   $('birthDay').value = d.birthDay;
   $('birthMonth').value = d.birthMonth;
+  const value = (v) => v ?? 'noch nicht gemessen';
+  const measured = d.lightDark !== null || d.lightBright !== null;
+  $('lightState').textContent = ui.measuring ? 'Messe, etwa 5 Sekunden …' : `Hell: ${value(d.lightBright)}, dunkel: ${value(d.lightDark)}.`;
+  $('divider').hidden = measured;
+  $('clearLight').hidden = !measured;
   $('smooth').checked = Boolean(d.smooth);
   $('dst').checked = Boolean(d.timechange);
   $('tempShow').checked = Boolean(d.tempShow);
-  $('colorPick').value = `#${d.color.map((v) => two(v.toString(16))).join('')}`;
-  $('rgbLabel').textContent = d.color.join(' / ');
-  $('colors').hidden = d.mode !== 0;
+  const edited = d[ui.colorPart];
+  $('colorPick').value = `#${edited.map((v) => two(v.toString(16))).join('')}`;
+  $('rgbLabel').textContent = edited.join(' / ');
+  $('colors').hidden = !usesColor(d.mode);
+  $('colorPart').hidden = !(d.mode in COLOR_PARTS);
+  $('colorPart').querySelectorAll('button').forEach((b, i) => {
+    b.textContent = COLOR_PARTS[d.mode]?.[i] ?? '';
+    b.setAttribute('aria-pressed', String(b.dataset.part === ui.colorPart));
+  });
   $('modeNote').textContent = MODE_NOTES[d.mode];
-  document.querySelectorAll('.swatch').forEach((s) => s.setAttribute('aria-checked', String(s.dataset.c === d.color.join())));
+  document.querySelectorAll('.swatch').forEach((s) => s.setAttribute('aria-checked', String(s.dataset.c === edited.join())));
+  updateButtons();
   updateDirty();
   updateBrightNote();
 }
@@ -306,9 +335,10 @@ function updateDirty() {
   const k = ui.known;
   const differs = (keys) => !k || keys.some((x) => d[x] !== k[x]);
   const dirty = {
-    applyColor: differs(['mode']) || (d.mode === 0 && d.color.join() !== k.color.join()),
+    applyColor: differs(['mode']) || (usesColor(d.mode) && d.color.join() !== k.color.join())
+      || (d.mode in COLOR_PARTS && d.second.join() !== k.second.join()),
     applyBright: differs(BRIGHT_KEYS),
-    applyLdr: differs(['ldr']),
+    applyLdr: differs(['ldr']) || (hasLight() && differs(LIGHT_KEYS)),
     applyTemp: hasTemp() && differs(TEMP_KEYS),
     applyBirth: hasFire() && differs(BIRTH_KEYS),
   };
@@ -340,7 +370,7 @@ function buildControls() {
     b.setAttribute('aria-label', name);
     b.dataset.c = c.join();
     b.style.setProperty('--c', rgb(c));
-    b.addEventListener('click', () => { ui.draft.color = [...c]; modelChanged(); });
+    b.addEventListener('click', () => { ui.draft[ui.colorPart] = [...c]; modelChanged(); });
     sw.appendChild(b);
   }
   for (const sel of [$('nightBegin'), $('nightEnd')]) {
@@ -350,7 +380,7 @@ function buildControls() {
   ['–', ...MONTHS].forEach((name, m) => $('birthMonth').add(new Option(name, m)));
   $('colorPick').addEventListener('input', (e) => {
     const v = e.target.value;
-    ui.draft.color = [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
+    ui.draft[ui.colorPart] = [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
     modelChanged();
   });
   document.querySelectorAll('.mode').forEach((btn) => btn.addEventListener('click', () => {
@@ -388,7 +418,8 @@ function buildControls() {
   }
   $('scrub').addEventListener('input', (e) => previewAt(Number(e.target.value)));
   $('liveBtn').addEventListener('click', () => previewAt(null));
-  document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => { ui.room = b.dataset.room; syncRoom(); }));
+  $('colorPart').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { ui.colorPart = b.dataset.part; syncControls(); }));
+  document.querySelectorAll('[data-room]').forEach((b) => b.addEventListener('click', () => { ui.room = b.dataset.room; syncRoom(); }));
 
   // Hovering or focusing a section highlights its word on the plate (UHR, TAG, NACHT)
   document.querySelectorAll('[data-words]').forEach((elm) => {
@@ -409,7 +440,7 @@ function previewAt(minutes) {
 }
 
 function syncRoom() {
-  document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.room === ui.room)));
+  document.querySelectorAll('[data-room]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.room === ui.room)));
 }
 
 // ---------- Connection ----------
@@ -469,6 +500,11 @@ function renderConn() {
 
 function updateButtons() {
   document.querySelectorAll('.needs-conn').forEach((b) => { b.disabled = !usable() || busy(); });
+  $('applyColor').disabled ||= !hasMode(ui.draft.mode);
+  $('modeOld').hidden = !usable() || !ui.core.status || hasMode(ui.draft.mode);
+  for (const id of ['measureBright', 'measureDark']) $(id).disabled ||= !hasLight() || ui.state !== 'ready' || ui.measuring;
+  $('applyLdr').disabled ||= ui.measuring;
+  $('lightOld').hidden = !usable() || !ui.core.status || hasLight();
   $('applyTemp').disabled ||= !hasTemp();
   $('tempOld').hidden = !usable() || !ui.core.status || hasTemp();
   for (const id of ['applyBirth', 'testFire']) $(id).disabled ||= !hasFire();
@@ -483,6 +519,7 @@ function updateButtons() {
 function loadFromClock(s) {
   const d = clone(ui.draft);
   for (const k of SETTINGS) d[k] = s[k] ?? FACTORY[k]; // unreadable values (6.1: night brightness) show the factory default
+  if (s.second) d.second = [...s.second];
   if (s.color) d.color = [...s.color]; // null on 6.1 in a colour-cycling mode: the fixed colour cannot be read
   ui.known = clone(d);
   for (const k of SETTINGS) ui.known[k] = s[k] ?? null; // unknown values keep the apply button marked as unsent
@@ -651,16 +688,43 @@ function bindActions() {
   $('applyColor').addEventListener('click', () => run(async () => {
     const d = ui.draft;
     if (d.mode === 0) await ui.core.setColor(d.color);
+    else if (d.mode in COLOR_PARTS) await ui.core.setTwoColors(d.mode, d.color, d.second);
     else await ui.core.setMode(d.mode);
-    markSent(['mode', 'color']);
+    markSent(['mode', 'color', 'second']);
   }));
   $('applyBright').addEventListener('click', () => run(async () => {
     await ui.core.setBrightness(ui.draft);
     markSent(BRIGHT_KEYS);
   }));
+  for (const [id, key] of [['measureBright', 'lightBright'], ['measureDark', 'lightDark']]) {
+    $(id).addEventListener('click', () => run(async () => {
+      ui.measuring = true;
+      syncControls();
+      try {
+        ui.draft[key] = await ui.core.measureLight();
+      } finally {
+        ui.measuring = false;
+        syncControls();
+      }
+    }));
+  }
+  $('clearLight').addEventListener('click', () => {
+    for (const k of LIGHT_KEYS) ui.draft[k] = null;
+    syncControls();
+  });
   $('applyLdr').addEventListener('click', () => run(async () => {
-    await ui.core.setLdr(ui.draft.ldr);
-    markSent(['ldr']);
+    const { lightDark: dark, lightBright: bright, ldr } = ui.draft;
+    if ((dark === null) !== (bright === null)) throw new Error(`Bitte auch im ${dark === null ? 'dunklen' : 'hellen'} Raum messen.`);
+    if (dark !== null && bright < dark + 20) throw new Error('Hell und dunkel liegen zu nah beieinander. Bitte mit deutlicherem Unterschied neu messen.');
+    hideBanner();
+    if (hasLight() && LIGHT_KEYS.some((k) => ui.draft[k] !== ui.known[k])) {
+      await ui.core.setLight(dark, bright);
+      markSent(LIGHT_KEYS);
+    }
+    if (ldr !== ui.known?.ldr) {
+      await ui.core.setLdr(ldr);
+      markSent(['ldr']);
+    }
   }));
   $('applyTemp').addEventListener('click', () => run(async () => {
     await ui.core.setTemperature(ui.draft);

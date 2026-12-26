@@ -254,6 +254,8 @@ button, input, select { font: inherit; color: inherit; }
   overflow: hidden;
 }
 
+.seg-colors { margin: 14px 0 0; }
+
 .seg button { border: 0; }
 
 .seg button[aria-pressed="true"] { background: #2a2425; color: var(--ink); }
