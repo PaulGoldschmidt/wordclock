@@ -17,7 +17,21 @@ void RTCRead() {
     rtcError = false;
     update_leds = true; // Redraw the time right away after the error display
   }
-  if (summertime_EU() == true) {stunde = (stunde + 1) % 24;} // The RTC keeps CET; add the summer hour (23 -> 0, not 24)
+  if (summertime_EU() == true) {nextHour();} // The RTC keeps CET; add the summer hour
+}
+
+void nextHour() { // Carries up to the year
+  if (++stunde < 24) {
+    return;
+  }
+  stunde = 0;
+  if (++datum > daysInMonth(monat, jahr)) {
+    datum = 1;
+    if (++monat > 12) {
+      monat = 1;
+      jahr++;
+    }
+  }
 }
 
 bool summertime_EU() {

@@ -125,16 +125,7 @@ void analyzeAndSetTime() { // Parses "@YYMMDDhhmmss" from mode_read
     sekunde = sekunde - 60;
     if (++minute >= 60) {
       minute = 0;
-      if (++stunde >= 24) {
-        stunde = 0;
-        if (++datum > daysInMonth(monat, jahr)) {
-          datum = 1;
-          if (++monat > 12) {
-            monat = 1;
-            jahr++;
-          }
-        }
-      }
+      nextHour();
     }
   }
   delay(100);
