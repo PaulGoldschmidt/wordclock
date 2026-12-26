@@ -78,6 +78,8 @@
           <span class="track" aria-hidden="true"></span>
           <span>Automatisch auf Sommerzeit umstellen</span>
         </label>
+        <label class="switch"><input type="checkbox" id="smooth"><span class="track" aria-hidden="true"></span><span>Minuten sanft überblenden</span></label>
+        <p class="note warn" id="smoothOld" hidden>Zum Überblenden braucht die Uhr Firmware 6.4. Du kannst sie unten aktualisieren.</p>
       </article>
 
       <article class="card" id="cardColor">
@@ -145,8 +147,23 @@
         <div class="actions"><button id="applyTemp" class="btn btn-primary needs-conn">Übernehmen</button></div>
       </article>
 
+      <article class="card" id="cardFire">
+        <h2><span class="num">06</span>Feuerwerk</h2>
+        <p class="note">An Silvester und am Geburtstag zeigt die Uhr zu jeder vollen Stunde 20 Sekunden lang ein Feuerwerk, um Mitternacht eine ganze Minute.</p>
+        <div class="window">
+          <span>Geburtstag</span>
+          <select id="birthDay" aria-label="Geburtstag: Tag"></select>
+          <select id="birthMonth" aria-label="Geburtstag: Monat"></select>
+        </div>
+        <p class="note warn" id="fireOld" hidden>Dafür braucht die Uhr Firmware 6.4. Du kannst sie unten aktualisieren.</p>
+        <div class="actions">
+          <button id="applyBirth" class="btn btn-primary needs-conn">Übernehmen</button>
+          <button id="testFire" class="btn needs-conn">Feuerwerk testen</button>
+        </div>
+      </article>
+
       <article class="card" id="cardInfo">
-        <h2><span class="num">06</span>Uhr</h2>
+        <h2><span class="num">07</span>Uhr</h2>
         <dl class="info">
           <div><dt>Nummer</dt><dd id="infoNr">–</dd></div>
           <div><dt>Firmware</dt><dd id="infoFw">–</dd></div>
@@ -159,7 +176,7 @@
           <button id="factoryBtn" class="btn btn-danger needs-conn">Werkseinstellungen</button>
         </div>
         <div class="confirm" id="confirmReset" hidden>
-          <p>Farbe, Helligkeit, Sommerzeit, Lichtsensor und Temperaturanzeige auf Werkseinstellungen zurücksetzen?</p>
+          <p>Alle Einstellungen außer der Uhrzeit auf Werkseinstellungen zurücksetzen?</p>
           <div class="actions">
             <button id="confirmYes" class="btn btn-danger">Zurücksetzen</button>
             <button id="confirmNo" class="btn">Abbrechen</button>

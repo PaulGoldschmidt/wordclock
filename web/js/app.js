@@ -34,7 +34,9 @@ const MODE_NOTES = [
 const BRIGHT_KEYS = ['dayMin', 'dayMax', 'nightMin', 'nightMax', 'nightBegin', 'nightEnd'];
 const SLIDERS = ['dayMin', 'dayMax', 'nightMin', 'nightMax', 'ldr', 'tempOffset'];
 const TEMP_KEYS = ['tempShow', 'tempOffset'];
-const SETTINGS = [...BRIGHT_KEYS, ...TEMP_KEYS, 'ldr', 'timechange', 'mode'];
+const BIRTH_KEYS = ['birthDay', 'birthMonth'];
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+const SETTINGS = [...BRIGHT_KEYS, ...TEMP_KEYS, ...BIRTH_KEYS, 'smooth', 'ldr', 'timechange', 'mode'];
 
 const clone = (s) => ({ ...s, color: [...s.color] });
 const hm = (h, mi) => `${two(h)}:${two(mi)}`;
@@ -54,6 +56,7 @@ const ui = {
 
 const usable = () => Boolean(ui.core) && (ui.state === 'ready' || ui.state === 'limited');
 const hasTemp = () => ui.core?.status?.tempShow !== undefined; // firmware 6.3 or later
+const hasFire = () => ui.core?.status?.birthDay !== undefined; // firmware 6.4 or later
 const busy = () => Boolean(ui.core?.busy);
 const nightAt = (h) => isNight(h, ui.draft.nightBegin, ui.draft.nightEnd, ui.core?.legacy);
 // Time the clock should show: German local time with DST switching on, otherwise CET all year
@@ -137,10 +140,12 @@ function render() {
   const o = overlayFrame(t) ?? temperatureFrame(tm);
   let leds;
   let level;
+  let hardSwitch = Boolean(o) && !o.smooth;
   if (o) {
     ({ leds, level } = o);
   } else {
     const key = `${tm.h}:${tm.mi}`;
+    if (frameCache.key && key !== frameCache.key && ui.scrubMin === null) hardSwitch = !ui.draft.smooth; // minute change
     if (key !== frameCache.key) frameCache = { key, leds: model.render(tm.h, tm.mi) };
     leds = frameCache.leds;
     level = visual(previewBrightness(tm.h).b);
@@ -149,7 +154,7 @@ function render() {
   const plateKey = `${level.toFixed(2)}|${leds.map((v) => (v ? v.join(',') : '')).join(';')}`;
   if (plateKey !== lastPlateKey) {
     lastPlateKey = plateKey;
-    svg.classList.toggle('is-instant', Boolean(o) && !o.smooth);
+    svg.classList.toggle('is-instant', hardSwitch);
     const glow = plate.set(leds, level);
     const wall = $('wall');
     if (glow) {
@@ -282,6 +287,9 @@ function syncControls() {
   }
   $('nightBegin').value = d.nightBegin;
   $('nightEnd').value = d.nightEnd;
+  $('birthDay').value = d.birthDay;
+  $('birthMonth').value = d.birthMonth;
+  $('smooth').checked = Boolean(d.smooth);
   $('dst').checked = Boolean(d.timechange);
   $('tempShow').checked = Boolean(d.tempShow);
   $('colorPick').value = `#${d.color.map((v) => two(v.toString(16))).join('')}`;
@@ -302,6 +310,7 @@ function updateDirty() {
     applyBright: differs(BRIGHT_KEYS),
     applyLdr: differs(['ldr']),
     applyTemp: hasTemp() && differs(TEMP_KEYS),
+    applyBirth: hasFire() && differs(BIRTH_KEYS),
   };
   for (const [id, v] of Object.entries(dirty)) $(id).classList.toggle('is-dirty', usable() && v);
 }
@@ -337,6 +346,8 @@ function buildControls() {
   for (const sel of [$('nightBegin'), $('nightEnd')]) {
     for (let h = 0; h < 24; h++) sel.add(new Option(String(h), String(h)));
   }
+  for (let d = 0; d <= 31; d++) $('birthDay').add(new Option(d ? `${d}.` : '–', d));
+  ['–', ...MONTHS].forEach((name, m) => $('birthMonth').add(new Option(name, m)));
   $('colorPick').addEventListener('input', (e) => {
     const v = e.target.value;
     ui.draft.color = [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
@@ -368,7 +379,7 @@ function buildControls() {
       syncControls();
     });
   }
-  for (const id of ['nightBegin', 'nightEnd']) {
+  for (const id of ['nightBegin', 'nightEnd', ...BIRTH_KEYS]) {
     $(id).addEventListener('change', (e) => { ui.draft[id] = Number(e.target.value); syncControls(); });
   }
   $('tempShow').addEventListener('change', (e) => { ui.draft.tempShow = Number(e.target.checked); syncControls(); });
@@ -460,6 +471,9 @@ function updateButtons() {
   document.querySelectorAll('.needs-conn').forEach((b) => { b.disabled = !usable() || busy(); });
   $('applyTemp').disabled ||= !hasTemp();
   $('tempOld').hidden = !usable() || !ui.core.status || hasTemp();
+  for (const id of ['applyBirth', 'testFire']) $(id).disabled ||= !hasFire();
+  for (const id of ['fireOld', 'smoothOld']) $(id).hidden = !usable() || !ui.core.status || hasFire();
+  $('smooth').disabled = usable() && !hasFire();
   $('setupBtn').disabled = ui.state !== 'setup' || busy();
   const locked = !('serial' in navigator) || ui.state === 'connecting' || ui.state === 'flashing';
   $('connectBtn').disabled = locked;
@@ -627,6 +641,13 @@ function bindActions() {
       markSent(['timechange']);
     }
   }));
+  $('smooth').addEventListener('change', (e) => run(async () => {
+    ui.draft.smooth = Number(e.target.checked);
+    if (usable()) {
+      await ui.core.setSmooth(e.target.checked);
+      markSent(['smooth']);
+    }
+  }));
   $('applyColor').addEventListener('click', () => run(async () => {
     const d = ui.draft;
     if (d.mode === 0) await ui.core.setColor(d.color);
@@ -645,6 +666,15 @@ function bindActions() {
     await ui.core.setTemperature(ui.draft);
     markSent(TEMP_KEYS);
   }));
+  $('applyBirth').addEventListener('click', () => run(async () => {
+    const { birthDay: d, birthMonth: m } = ui.draft;
+    // 2024 is a leap year, so 29 February is accepted
+    if (Boolean(d) !== Boolean(m) || d > new Date(2024, m, 0).getDate()) throw new Error('Bitte einen gültigen Tag und Monat wählen, oder beide auf „–“ stellen.');
+    hideBanner();
+    await ui.core.setBirthday(ui.draft);
+    markSent(BIRTH_KEYS);
+  }));
+  $('testFire').addEventListener('click', () => run(() => ui.core.testFireworks()));
   $('selftestBtn').addEventListener('click', () => run(async () => {
     const box = $('selftestResult');
     box.hidden = false;
