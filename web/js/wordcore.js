@@ -66,6 +66,7 @@ export async function resetBoard(port) {
 const pad = (cmd) => cmd.padEnd(CMD_LEN, '_');
 export const two = (n) => String(n).padStart(2, '0');
 const three = (n) => String(n).padStart(3, '0');
+const four = (n) => String(n).padStart(4, '0');
 
 // With automatic DST switching on, the clock expects standard time (CET = UTC+1) in the RTC and
 // switches to summer time itself. With switching off, it gets German local time.
@@ -109,18 +110,27 @@ const validYear = (y) => y >= 2016 && y <= 2099;
 export const commands = {
   time: (f) => `@${two(f.y % 100)}${two(f.mo)}${two(f.d)}${two(f.h)}${two(f.mi)}${two(f.s)}`,
   color: ([r, g, b]) => `#/${three(r)}${three(g)}${three(b)}`,
-  mode: (m) => ({ 1: '#%', 2: '#=', 3: '#!' })[m],
+  mode: (m) => ({ 1: '#%', 2: '#=', 3: '#!', 4: '#4', 7: '#7' })[m],
+  twoColors: (m, first, second) => `#${m}${[...first, ...second].map(three).join('')}`, // modes 5 and 6
   brightness: (s) => `!${three(s.dayMin)}${three(s.dayMax)}${three(s.nightMin)}${three(s.nightMax)}${two(s.nightBegin)}${two(s.nightEnd)}`,
   timechange: (on) => `+${on ? 1 : 0}`,
   ldr: (n) => `?${n}`,
   temperature: (s) => `~${s.tempShow ? 1 : 0}${two(s.tempOffset + 9)}`,
   birthday: (s) => `>${two(s.birthDay)}${two(s.birthMonth)}`, // 0000 = none
+  light: (dark, bright) => `[${four(dark ?? 0)}${four(bright ?? 0)}`, // null = not calibrated
   smooth: (on) => `<${on ? 1 : 0}`,
   fireworks: () => '$',
   status: () => '&',
   selftest: () => '=',
   factoryReset: () => '*',
 };
+
+// 'dark/bright' -> sensor calibration; null = not calibrated, undefined = before 6.5
+function parseLight(text) {
+  if (text === undefined) return {};
+  const [dark, bright] = text.split('/').map(Number);
+  return bright ? { lightDark: dark, lightBright: bright } : { lightDark: null, lightBright: null };
+}
 
 export class WordCore extends EventTarget {
   constructor(port) {
@@ -344,6 +354,8 @@ export class WordCore extends EventTarget {
     } else if ((m = line.match(/^Die aktuelle Helligkeit der Uhr betraegt (\d+), wobei der LDR den Wert (\d+) hat/))) {
       this.telemetry.brightness = Number(m[1]);
       this.telemetry.ldr = Number(m[2]);
+    } else if ((m = line.match(/^Lichtsensor roh: (\d+)/))) {
+      this.telemetry.light = Number(m[1]);
     } else if ((m = line.match(/^Temperatur ohne Korrektur: (-?\d+)/))) {
       this.telemetry.temperature = Number(m[1]);
     } else if ((m = line.match(/^(Nummer|Tag max\. Helligkeit|Tag min\. Helligkeit|LDR-Teiler): (\d+)/))) {
@@ -380,6 +392,8 @@ export class WordCore extends EventTarget {
       // undefined before 6.3, which introduced the temperature display
       tempShow: extra.TEMP && Number(extra.TEMP),
       tempOffset: extra.TEMPOFFSET && Number(extra.TEMPOFFSET),
+      ...parseLight(extra.LIGHT),
+      second: extra.SECOND?.split('/').map(Number), // undefined before 6.5, which introduced the modes 4-7
       // undefined before 6.4, which introduced the fireworks and the smooth minute change
       smooth: extra.SMOOTH && Number(extra.SMOOTH),
       birthDay: extra.BIRTHDAY && Math.floor(extra.BIRTHDAY / 100),
@@ -472,12 +486,29 @@ export class WordCore extends EventTarget {
     await this.command(commands.mode(mode), { label: 'Farbmodus' });
   }
 
+  async setTwoColors(mode, first, second) {
+    await this.command(commands.twoColors(mode, first, second), { label: 'Farben' });
+  }
+
   async setBrightness(s) {
     await this.command(commands.brightness(s), { label: 'Helligkeit' });
   }
 
   async setTimechange(on) {
     await this.command(commands.timechange(on), { label: 'Sommerzeit' });
+  }
+
+  async setLight(dark, bright) {
+    await this.command(commands.light(dark, bright), { label: 'Lichtsensor' });
+  }
+
+  // Average of the next three sensor readings, so that flickering lamps matter less
+  async measureLight() {
+    let sum = 0;
+    for (let k = 0; k < 3; k++) {
+      sum += await this.waitFor((l) => l.match(/^Lichtsensor roh: (\d+)/)?.[1], 9000, 'Messung').then(Number);
+    }
+    return Math.round(sum / 3);
   }
 
   async setLdr(n) {

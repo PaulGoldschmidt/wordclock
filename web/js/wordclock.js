@@ -25,15 +25,26 @@ const ROW_COLORS = [
   [0, 96, 159], [0, 27, 228], [42, 0, 213], [111, 0, 144], [180, 0, 75],
 ];
 
+// Mode 4: colours at certain times [hour, r, g, b], blended in between (LED_Routine.ino)
+export const DAYLIGHT = [
+  [0, 255, 60, 0], [5, 255, 60, 0], [8, 255, 170, 90], [12, 200, 220, 255],
+  [16, 200, 220, 255], [19, 255, 147, 41], [22, 255, 60, 0], [24, 255, 60, 0],
+];
+
+// Mode 7: colours at certain temperatures [degrees, r, g, b], blended in between (LED_Routine.ino)
+export const TEMPERATURES = [
+  [5, 0, 0, 255], [16, 0, 180, 255], [20, 0, 255, 100], [23, 255, 180, 0], [27, 255, 50, 0], [32, 255, 0, 0],
+];
+
 const HOUR_WORDS = [
   [66, 70], [86, 83], [109, 106], [64, 61], [73, 76], [51, 54],
   [94, 98], [111, 116], [58, 55], [88, 91], [104, 101], [79, 77],
 ];
 
 export const FACTORY = {
-  color: [0, 204, 255], mode: 0, dayMax: 255, dayMin: 35, nightMax: 60, nightMin: 7,
+  color: [0, 204, 255], second: [255, 147, 41], mode: 0, dayMax: 255, dayMin: 35, nightMax: 60, nightMin: 7,
   nightBegin: 23, nightEnd: 6, timechange: 1, ldr: 3,
-  tempShow: 0, tempOffset: 0, birthDay: 0, birthMonth: 0, smooth: 0,
+  tempShow: 0, tempOffset: 0, birthDay: 0, birthMonth: 0, smooth: 0, lightDark: null, lightBright: null,
 };
 
 // Digits as 5x7 pixels (Temperature.ino); the lowest bit is the rightmost column
@@ -62,13 +73,16 @@ export function isNight(h, begin, end, legacy = false) {
 
 export class WordClockModel {
   // State right after the matching command: '#/' sets the colour, '#%', '#=' and '#!' start at red.
-  constructor(color = FACTORY.color, mode = 0) {
+  // Modes 4-7 choose the colour while drawing.
+  constructor(color = FACTORY.color, mode = 0, second = FACTORY.second) {
     this.mode = mode;
+    this.first = color;
+    this.second = second;
     [this.R, this.G, this.B] = mode === 0 ? color : [255, 0, 0];
   }
 
   // LED_Routine(): returns 125 entries, each [r, g, b] or null (off).
-  render(stunde, minute) {
+  render(stunde, minute, temperature = 21) {
     const leds = new Array(NUM_LEDS).fill(null);
     this._leds = leds;
     const modMinute = minute % 5;
@@ -79,7 +93,7 @@ export class WordClockModel {
     }
     if (this.mode === 1 && minute !== this._lastMinute) this._colorCycle();
     this._lastMinute = minute;
-    if (this.mode === 2) { this.R = 255; this.G = 0; this.B = 0; }
+    this._startColor(stunde, minute, temperature);
 
     this._esist();
     if ([5, 25, 35, 55].includes(cMinute)) this._word(7, 10); // FUENF
@@ -100,8 +114,23 @@ export class WordClockModel {
     return leds;
   }
 
+  _startColor(stunde, minute, temperature) { // startColor()
+    if (this.mode === 2) { this.R = 255; this.G = 0; this.B = 0; }
+    if (this.mode === 4) this._tableColor(DAYLIGHT, stunde * 60 + minute, 60);
+    if (this.mode === 7) this._tableColor(TEMPERATURES, temperature, 1);
+  }
+
+  _tableColor(table, value, scale) { // tableColor()
+    const v = Math.min(Math.max(value, table[0][0] * scale), table.at(-1)[0] * scale);
+    let k = 1;
+    while (k < table.length - 1 && v >= table[k][0] * scale) k++;
+    const [from, ...a] = table[k - 1];
+    const [to, ...b] = table[k];
+    [this.R, this.G, this.B] = a.map((c, i) => c + Math.trunc(((v - from * scale) * (b[i] - c)) / ((to - from) * scale)));
+  }
+
   // drawTemperature(): value in whole degrees; null if the clock would keep showing the time
-  renderTemperature(value) {
+  renderTemperature(value, stunde = 12, minute = 0) {
     if (value < -9 || value > 99) return null;
     const leds = new Array(NUM_LEDS).fill(null);
     this._leds = leds;
@@ -112,11 +141,11 @@ export class WordClockModel {
       rows[k + 3] = DIGITS[Math.abs(value) % 10][k] | (value >= 10 ? DIGITS[Math.floor(value / 10)][k] << 6 : 0);
     }
     if (value < 0) rows[6] |= 14 << 6;
-    if (this.mode === 2) { this.R = 255; this.G = 0; this.B = 0; }
+    this._startColor(stunde, minute, value);
     for (let row = 0; row < 11; row++) {
       for (let col = 0; col < 11; col++) {
         if (!(rows[row] & (1 << (10 - col)))) continue;
-        this._colorLED(cellLed(row, col));
+        this._colorLED(this.mode === 5 ? 0 : cellLed(row, col));
         this._set(cellLed(row, col));
       }
     }
@@ -140,7 +169,7 @@ export class WordClockModel {
   _esist() {
     const letters = [0, 1, 3, 4, 5];
     letters.forEach((led, k) => {
-      if (k > 0 || this.mode === 3) this._colorLED(led);
+      if (k > 0 || this.mode !== 2) this._colorLED(led);
       this._set(led);
     });
   }
@@ -164,22 +193,33 @@ export class WordClockModel {
       if (this.B < 0) { this.R = 255 + this.B; this.B = 0; }
     } else if (this.mode === 3 && pos <= 120) {
       [this.R, this.G, this.B] = ROW_COLORS[Math.floor(pos / 11)];
+    } else if (this.mode === 5 || this.mode === 6) {
+      let tenths = 0; // share of the second colour
+      if (this.mode === 5) tenths = pos >= 48 && pos <= 117 ? 10 : 0; // LEDs of the hour words
+      else if (pos <= 120) tenths = Math.floor(pos / 11);
+      else if (pos === 121 || pos === 124) tenths = 10; // bottom corners
+      [this.R, this.G, this.B] = this.first.map((v, i) => v + Math.trunc(((this.second[i] - v) * tenths) / 10));
     }
+  }
+
+  _corner(k) { // lightCorner()
+    if (this.mode === 5 || this.mode === 6) this._colorLED(k);
+    this._set(k);
   }
 
   _rand(n) { // RAND1()..RAND4(): each level calls the previous one first
     const m = this.mode;
     if (m === 2 || m === 3) { this.R = 255; this.G = 0; this.B = 0; }
-    this._set(123);
+    this._corner(123);
     if (n === 1) return;
     if (m === 2) { this.R = 64; this.G = 191; this.B = 0; }
-    this._set(122);
+    this._corner(122);
     if (n === 2) return;
     if (m === 2) { this.R = 0; this.G = 147; this.B = 127; } else if (m === 3) { this.R = 180; this.G = 0; this.B = 75; }
-    this._set(124);
+    this._corner(124);
     if (n === 3) return;
     if (m === 2) { this.R = 63; this.G = 0; this.B = 192; } else if (m === 3) { this.R = 180; this.G = 0; this.B = 75; }
-    this._set(121);
+    this._corner(121);
     if (m === 3) { this.R = 255; this.G = 0; this.B = 0; }
   }
 }
