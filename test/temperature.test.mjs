@@ -33,3 +33,12 @@ test('other values keep the time on display', () => {
   assert.equal(m.renderTemperature(-10), null);
   assert.equal(m.renderTemperature(100), null);
 });
+
+test('one colour: the chosen one in modes 0 and 5, otherwise white', () => {
+  for (let mode = 0; mode <= 7; mode++) {
+    const model = new WordClockModel([1, 2, 3], mode, [4, 5, 6]);
+    model.render(10, 23);
+    const colors = new Set(model.renderTemperature(28).filter(Boolean).map(String));
+    assert.deepEqual([...colors], [mode === 0 || mode === 5 ? '1,2,3' : '255,255,255']);
+  }
+});

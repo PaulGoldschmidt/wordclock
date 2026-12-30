@@ -45,14 +45,15 @@ void drawTemperature(int value) {
   if (value < 0) {
     rows[6] |= 14 << 6; // Minus sign in place of the tens
   }
+  CRGB color = CRGB::White; // In modes without one chosen text colour
+  if (enableColorCycle == 0 || enableColorCycle == 5) {
+    color = CRGB(EEPROM.read(EE_RED), EEPROM.read(EE_GREEN), EEPROM.read(EE_BLUE));
+  }
   FastLED.clear();
-  startColor();
   for (byte row = 0; row < 11; row++) {
     for (byte col = 0; col < 11; col++) {
       if (rows[row] & (1 << (10 - col))) {
-        byte k = matrixLed(row, col);
-        ColorLEDCycle(enableColorCycle == 5 ? 0 : k); // Mode 5: digits in the first colour only
-        leds[k].setRGB(R, G, B);
+        leds[matrixLed(row, col)] = color;
       }
     }
   }

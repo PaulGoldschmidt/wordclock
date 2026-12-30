@@ -145,7 +145,7 @@ function temperatureFrame(tm) {
   const onClock = tm.source === 'clock' && ui.known?.tempShow && temperatureDue(tm.mi, tm.s);
   if (!ui.tempPreview && !onClock) return null;
   const value = temperature();
-  const leds = model.renderTemperature(value, tm.h, tm.mi);
+  const leds = model.renderTemperature(value);
   return leds && { leds, level: visual(previewBrightness(tm.h).b), smooth: true, caption: `<b>${value} °C</b> ${onClock ? 'auf deiner Uhr' : 'in der Vorschau'}` };
 }
 

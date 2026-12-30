@@ -8,7 +8,7 @@
 #include <EEPROM.h>
 #include <Wire.h>
 
-#define VERSION "6.5" // 6.3 adds the temperature display, 6.4 fireworks and smooth minute changes, 6.5 the colour modes 4-7 and the light sensor calibration; the website uses VERSION= in the status to tell them apart
+#define VERSION "6.6" // 6.3 adds the temperature display, 6.4 fireworks and smooth minute changes, 6.5 the colour modes 4-7 and the light sensor calibration, 6.6 the temperature in one colour; the website uses VERSION= in the status to tell them apart
 #define MAX_POWER_MA 2000 // LED current limit in mA at 5 V; match it to the power supply
 #define USB_POWER_MA 400  // Limit when a PC is connected at boot (the clock may be powered from USB)
 

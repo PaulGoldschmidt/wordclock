@@ -130,10 +130,10 @@ export class WordClockModel {
   }
 
   // drawTemperature(): value in whole degrees; null if the clock would keep showing the time
-  renderTemperature(value, stunde = 12, minute = 0) {
+  renderTemperature(value) {
     if (value < -9 || value > 99) return null;
     const leds = new Array(NUM_LEDS).fill(null);
-    this._leds = leds;
+    const color = this.mode === 0 || this.mode === 5 ? this.first : [255, 255, 255];
     const rows = new Array(11).fill(0);
     rows[0] = 3;
     rows[1] = 3;
@@ -141,12 +141,9 @@ export class WordClockModel {
       rows[k + 3] = DIGITS[Math.abs(value) % 10][k] | (value >= 10 ? DIGITS[Math.floor(value / 10)][k] << 6 : 0);
     }
     if (value < 0) rows[6] |= 14 << 6;
-    this._startColor(stunde, minute, value);
     for (let row = 0; row < 11; row++) {
       for (let col = 0; col < 11; col++) {
-        if (!(rows[row] & (1 << (10 - col)))) continue;
-        this._colorLED(this.mode === 5 ? 0 : cellLed(row, col));
-        this._set(cellLed(row, col));
+        if (rows[row] & (1 << (10 - col))) leds[cellLed(row, col)] = [...color];
       }
     }
     return leds;
